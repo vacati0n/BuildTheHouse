@@ -12,13 +12,17 @@
   --surface-2: #f5f4f1;
   --border: #e8e6e1;
   --ink: #1c1b19;
-  --muted: #7a766f;
+  /* Mục 8 ghi #7A766F, nhưng màu ấy chỉ đạt 4,32:1 trên nền #FAFAF8 và 4,11:1
+     trên #F5F4F1 — dưới ngưỡng AA 4,5:1 mà mục 7 bắt buộc. Đậm thêm một chút
+     cho đủ chuẩn (4,89:1 ở nền khó nhất) mà nhìn gần như không khác. */
+  --muted: #6e6a63;
   --accent: #2f5d50;
   --accent-ink: #ffffff;
   --accent-soft: #dce7e2;
   --danger: #b3261e;
   --danger-soft: #f7e4e3;
-  --warning: #a15c07;
+  /* #A15C07 trên nền #F8ECDC chỉ được 4,45:1; đậm thêm thành 4,78:1. */
+  --warning: #9a5806;
   --warning-soft: #f8ecdc;
   --ring: #2f5d50;
 }

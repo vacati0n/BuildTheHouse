@@ -47,7 +47,9 @@ export function KpiCard({
 
   return (
     <>
-      <div className="card card-hover flex flex-col p-5">
+      {/* data-kpi/data-value: để E2E đọc đúng con số, không phụ thuộc cách
+          hiển thị rút gọn hay hiệu ứng đếm lên. */}
+      <div className="card card-hover flex flex-col p-5" data-kpi={label} data-value={value}>
         <p className="text-xs font-medium text-muted">{label}</p>
         {/* Mục 8: thẻ KPI dùng số rút gọn; số đầy đủ nằm ở tooltip và cho trình đọc màn hình. */}
         <p

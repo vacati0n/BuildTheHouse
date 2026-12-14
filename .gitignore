@@ -13,3 +13,5 @@ test-results/
 playwright-report/
 .playwright/
 coverage/
+prisma/e2e.db
+prisma/e2e-empty.db

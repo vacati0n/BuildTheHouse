@@ -5,6 +5,17 @@ import type { ReactNode } from "react";
 /**
  * Biểu đồ luôn kèm bảng số liệu ẩn cho trình đọc màn hình (mục 7 — accessibility).
  */
+function stripTabIndex(node: HTMLDivElement | null): void {
+  if (!node) return;
+  const strip = () =>
+    node
+      .querySelectorAll<HTMLElement>("[tabindex]")
+      .forEach((el) => el.setAttribute("tabindex", "-1"));
+  strip();
+  // Recharts vẽ lại khi đổi kích thước, nên phải theo dõi tiếp.
+  new MutationObserver(strip).observe(node, { childList: true, subtree: true });
+}
+
 export function ChartShell({
   label,
   description,
@@ -20,8 +31,14 @@ export function ChartShell({
 }) {
   return (
     <figure className="m-0">
+      {/* Trình đọc màn hình chỉ cần nhãn + bảng số ở dưới; ruột SVG của Recharts
+          sinh ra hàng loạt <path role="img"> không tên nên phải ẩn khỏi cây a11y. */}
       <div role="img" aria-label={label} style={{ height }}>
-        {children}
+        {/* Recharts tự gắn tabindex=0 lên khung SVG; aria-hidden mà bên trong
+            vẫn focus được là lỗi a11y, nên gỡ tabindex ngay khi vẽ xong. */}
+        <div aria-hidden="true" style={{ height: "100%" }} ref={stripTabIndex}>
+          {children}
+        </div>
       </div>
       <figcaption className="sr-only-table">
         <table>

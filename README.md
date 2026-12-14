@@ -44,7 +44,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `npm run build` / `npm start` | Build và chạy bản production |
 | `npm run typecheck` | Kiểm tra TypeScript |
 | `npm test` | Chạy unit test (Vitest) |
-| `npm run e2e` | Chạy E2E test (Playwright) |
+| `npm run e2e` | Chạy kiểm thử đầu-cuối (Playwright): 7 kịch bản mục 9, tiếp cận AA, trạng thái rỗng |
+| `npm run perf` | Đo tốc độ với 5.000 khoản chi (ngưỡng 1 giây) |
 | `npm run db:push` | Đồng bộ schema Prisma vào SQLite |
 | `npm run db:seed` | Nạp dữ liệu từ `seed-data.json` |
 | `npm run db:reset` | Xoá sạch rồi nạp lại dữ liệu |
@@ -70,6 +71,22 @@ tests/unit/          Unit test cho lib/finance và lib/parse
 
 Nguyên tắc: **mọi con số hiển thị đều đi ra từ `lib/finance/`**. Màn hình không
 tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và sửa test tương ứng.
+
+## Kiểm thử
+
+```
+npm test        # 131 unit test — mọi quy tắc tính tiền
+npm run e2e     # 37 kiểm thử đầu-cuối trên trình duyệt thật
+npm run perf    # đo tốc độ với 5.000 khoản chi
+```
+
+`npm test` tự dựng SQLite tạm rồi nạp seed, không đụng `dev.db`.
+
+`npm run e2e` tự `next build` rồi chạy **hai** máy chủ: cổng 3100 với dữ liệu seed
+(7 kịch bản mục 9 + quét tiếp cận AA sáng/tối + bàn phím) và cổng 3101 với một
+dự án trống (trạng thái rỗng). Cả hai dùng database riêng, không đụng `dev.db`.
+
+Lần đầu cần tải trình duyệt: `npx playwright install chromium`.
 
 ## Sao lưu
 
@@ -98,4 +115,4 @@ phía máy chủ. Thu hồi link thì người đang mở mất quyền ngay ở
 - [x] Bước 5 — Hạng mục, Hợp đồng, Công nợ
 - [x] Bước 6 — Kế hoạch mua + chống tính trùng
 - [x] Bước 7 — Import/Export, PDF, PWA, link chia sẻ, backup
-- [ ] Bước 8 — E2E, accessibility, empty state, hiệu năng
+- [x] Bước 8 — E2E, accessibility, trạng thái rỗng, hiệu năng

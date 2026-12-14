@@ -1,3 +1,4 @@
+import { tokenizeVi } from "../keywords";
 import { fold } from "../text";
 import type { FinIndex } from "./index-snapshot";
 import { roundTo, withContingency } from "./money";
@@ -122,36 +123,53 @@ export function planTotals(idx: FinIndex): PlanTotals {
 
 /**
  * Mục 5.6 — gợi ý dòng kế hoạch TODO khớp với một khoản chi vừa nhập.
- * Khớp theo hạng mục và theo từ trong tên; trả về điểm giảm dần.
+ *
+ * Gợi ý sai nguy hiểm hơn là không gợi ý: người dùng bấm "đã mua" cho nhầm dòng
+ * thì một món vẫn phải mua lại biến mất khỏi dự báo. Vì vậy luật khớp phải chặt:
+ *
+ * - Bỏ các từ chung ("phòng", "cửa", "bộ"…) trước khi so, nếu không thì
+ *   "đèn ốp trần phòng khách" sẽ khớp "Rèm cửa 2 lớp (4 PN + phòng khách)".
+ * - Phải trùng ÍT NHẤT HAI từ có nghĩa, hoặc trùng một từ nhưng cùng hạng mục.
+ * - Số từ trùng phải chiếm ít nhất 40% số từ có nghĩa của dòng kế hoạch, để
+ *   "sơn chống thấm" không khớp "Máy nước nóng NLMT 180L (Sơn Hà / Đại Thành)"
+ *   chỉ vì có chữ "sơn".
  */
 export function suggestPlanLines(
   idx: FinIndex,
   input: { description: string; itemId: string | null },
   limit = 3,
 ): { line: FinPlanLine; score: number }[] {
-  const words = tokenize(input.description);
+  const words = new Set(contentWords(input.description));
+  if (words.size === 0) return [];
+
   const out: { line: FinPlanLine; score: number }[] = [];
 
   for (const line of idx.snap.planLines) {
     if (line.status !== "TODO") continue;
-    let score = 0;
-    if (input.itemId && line.itemId === input.itemId) score += 3;
-    const lineWords = tokenize(line.name);
-    for (const w of words) {
-      if (w.length < 3) continue;
-      if (lineWords.includes(w)) score += 2;
-      else if (fold(line.name).includes(w)) score += 1;
-    }
-    if (score > 0) out.push({ line, score });
+
+    const lineWords = contentWords(line.name);
+    if (lineWords.length === 0) continue;
+
+    const shared = lineWords.filter((w) => words.has(w));
+    const unique = new Set(shared).size;
+    if (unique === 0) continue;
+
+    const sameItem = input.itemId !== null && line.itemId === input.itemId;
+    if (unique < 2 && !sameItem) continue;
+
+    const coverage = unique / new Set(lineWords).size;
+    if (coverage < 0.4 && !sameItem) continue;
+
+    out.push({ line, score: (sameItem ? 3 : 0) + unique * 2 });
   }
 
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
-/** Bỏ dấu trước khi tách từ, để "den op tran" vẫn khớp "Đèn ốp trần". */
-function tokenize(s: string): string[] {
-  return fold(s)
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .split(/\s+/)
-    .filter(Boolean);
+/**
+ * Từ có nghĩa: bỏ dấu, bỏ từ chung, bỏ từ quá ngắn.
+ * Dùng chung bộ từ chung với lib/keywords.ts để hai nơi đoán giống nhau.
+ */
+function contentWords(s: string): string[] {
+  return tokenizeVi(fold(s)).filter((w) => w.length >= 3);
 }

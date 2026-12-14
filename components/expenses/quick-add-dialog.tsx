@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { useAction } from "@/components/use-action";
 import { makeGuesser, parseQuickAdd, type ParsedLine } from "@/lib/parse/quick-add";
 import { parseMoneyInput } from "@/lib/parse/money";
@@ -9,6 +9,7 @@ import { createExpensesBatch } from "@/lib/actions/expenses";
 import { PlanMatchPanel } from "@/components/plan/plan-match-panel";
 import type { RefData } from "@/lib/dto";
 import { Button } from "@/components/ui/button";
+import { useModalKeys } from "@/components/ui/use-modal-keys";
 import { Badge } from "@/components/ui/badge";
 import { Textarea, Input, Label, Select } from "@/components/ui/field";
 import { ItemPicker } from "./item-picker";
@@ -32,6 +33,9 @@ export function QuickAddDialog({
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [savedIds, setSavedIds] = useState<string[] | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Mục 7 — Esc đóng được, Tab không lọt ra trang sau lưng.
+  useModalKeys(true, panelRef, onClose);
 
   const guess = useMemo(
     () => (refData ? makeGuesser(refData.rules, refData.items) : undefined),
@@ -84,6 +88,8 @@ export function QuickAddDialog({
     <div className="fixed inset-0 z-50 flex" role="presentation">
       <div className="absolute inset-0 bg-black/25" onClick={onClose} aria-hidden="true" />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Nhập nhanh khoản chi"

@@ -13,20 +13,30 @@ export function ExpenseTable({
   rows,
   refData,
   totals,
+  totalInProject,
 }: {
   rows: ExpenseRow[];
   refData: RefData;
   totals: { paid: number; debt: number; noPrice: number };
+  /** Tổng số khoản chi của dự án, không tính bộ lọc. */
+  totalInProject: number;
 }) {
   const readOnly = useReadOnly();
   const [editing, setEditing] = useState<ExpenseRow | null>(null);
 
   if (rows.length === 0) {
+    // Sổ trống và sổ bị lọc hết là hai chuyện khác nhau: đổ cho bộ lọc khi
+    // người dùng chưa nhập gì chỉ làm họ đi tìm cái bộ lọc không tồn tại.
+    const neverEntered = totalInProject === 0;
     return (
       <div className="card">
         <Empty
-          title="Không có khoản chi nào khớp bộ lọc"
-          hint="Thử xoá bớt bộ lọc, hoặc bấm nút + để thêm khoản chi mới."
+          title={neverEntered ? "Chưa có khoản chi nào" : "Không có khoản chi nào khớp bộ lọc"}
+          hint={
+            neverEntered
+              ? "Bấm nút + (hoặc phím N) để nhập khoản chi đầu tiên. Dán được nhiều dòng một lúc."
+              : "Thử xoá bớt bộ lọc, hoặc bấm nút + để thêm khoản chi mới."
+          }
         />
       </div>
     );

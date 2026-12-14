@@ -69,7 +69,9 @@ export function ForecastCard({
               )}
             >
               {text}
-              <span className="num ml-1.5 opacity-70">{formatShort(amount)}</span>
+              {/* Không tô màu riêng: thừa hưởng màu chữ của chính nút, vì nút
+                  đang chọn có nền nhấn — tô muted lên đó chỉ còn 1,39:1. */}
+              <span className="num ml-1.5">{formatShort(amount)}</span>
             </button>
           ))}
         </div>

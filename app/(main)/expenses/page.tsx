@@ -91,6 +91,7 @@ export default async function ExpensesPage({
           debt: Number(totals.debt),
           noPrice: totals.pendingPriceCount,
         }}
+        totalInProject={snap.expenses.length}
       />
     </>
   );

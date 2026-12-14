@@ -169,6 +169,48 @@ describe("5.6 — gợi ý dòng kế hoạch khớp khoản chi", () => {
   it("không khớp gì thì trả về danh sách rỗng", () => {
     expect(suggestPlanLines(idx, { description: "xyz qrs", itemId: null })).toEqual([]);
   });
+
+  /**
+   * Gợi ý sai nguy hiểm hơn là không gợi ý: bấm "đã mua" nhầm dòng thì một món
+   * vẫn phải mua lại biến mất khỏi dự báo. Những dòng dưới đây đều từng bị gợi
+   * ý sai khi luật khớp còn lỏng.
+   */
+  it.each([
+    // Trùng mỗi chữ "sơn" với "Máy nước nóng NLMT 180L (Sơn Hà / Đại Thành)".
+    ["sơn chống thấm", "một từ trùng tình cờ"],
+    // Trùng "phòng" + "khách" với "Rèm cửa 2 lớp + màn (4 PN + phòng khách)".
+    ["đèn ốp trần phòng khách", "chỉ trùng từ chung chỉ nơi chốn"],
+    ["foam chèn khe cửa", "chỉ trùng chữ cửa"],
+    ["bản lề cửa", "chỉ trùng chữ cửa"],
+    ["thanh ray rèm", "trùng một từ, không đủ phủ dòng kế hoạch"],
+    ["ổ cắm điện", "trùng chữ điện với dòng vật tư điện nước"],
+    ["keo dán gạch", "trùng chữ gạch với nêm + ke ốp gạch"],
+  ])("không gợi ý bừa: %s (%s)", (description) => {
+    expect(suggestPlanLines(idx, { description, itemId: null })).toEqual([]);
+  });
+
+  it("vẫn gợi ý khi trùng nhiều từ có nghĩa", () => {
+    const hits = suggestPlanLines(idx, {
+      description: "Lan can sắt cầu thang ban công 18tr",
+      itemId: null,
+    });
+    expect(hits[0]?.line.name).toContain("Lan can sắt");
+  });
+
+  it("trùng một từ vẫn được gợi ý nếu cùng hạng mục", () => {
+    // Dòng kế hoạch trong seed không gắn hạng mục, nên gắn tay một dòng để thử.
+    const target = idx.snap.planLines.find((l) => l.status === "TODO")!;
+    const itemId = idx.snap.items[0]!.id;
+    const linked = buildIndex(withLine(idx.snap, target.id, { itemId }));
+
+    // Chỉ lấy một từ của tên dòng — bình thường chừng đó là chưa đủ.
+    const word = target.name.split(/[\s(+]/).find((w) => w.length >= 5)!;
+    expect(suggestPlanLines(idx, { description: word, itemId: null })).toEqual([]);
+
+    // Nhưng khoản chi nằm đúng hạng mục ấy thì một từ là đủ để hỏi.
+    const hits = suggestPlanLines(linked, { description: word, itemId });
+    expect(hits.some((h) => h.line.id === target.id)).toBe(true);
+  });
 });
 
 function withLine(s: Snapshot, id: string, patch: Partial<FinPlanLine>): Snapshot {

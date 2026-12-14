@@ -340,7 +340,12 @@ function Totals({ data }: { data: PlanBoardData }) {
           <dl className="grid flex-1 gap-4 sm:grid-cols-2">
             <div>
               <dt className="text-xs text-muted">Còn phải mua — tầm trung</dt>
-              <dd className="num mt-0.5 text-[28px] leading-tight font-semibold">
+              {/* data-plan-total: để E2E đọc đúng số, không qua dạng rút gọn. */}
+              <dd
+                className="num mt-0.5 text-[28px] leading-tight font-semibold"
+                data-plan-total="mid"
+                data-value={data.mid}
+              >
                 <span aria-hidden title={formatVnd(data.mid)}>
                   {formatShort(data.mid)}
                 </span>
@@ -352,7 +357,11 @@ function Totals({ data }: { data: PlanBoardData }) {
             </div>
             <div>
               <dt className="text-xs text-muted">Còn phải mua — tiết kiệm</dt>
-              <dd className="num mt-0.5 text-[28px] leading-tight font-semibold">
+              <dd
+                className="num mt-0.5 text-[28px] leading-tight font-semibold"
+                data-plan-total="saving"
+                data-value={data.saving}
+              >
                 <span aria-hidden title={formatVnd(data.saving)}>
                   {formatShort(data.saving)}
                 </span>

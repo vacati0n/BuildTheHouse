@@ -251,3 +251,61 @@ mới bị chuyển hướng, và trang đăng nhập có thêm nút thoát link
 Trước đó nó đọc thẳng `dev.db`, nên mỗi lần thử tay trên trình duyệt lại làm
 test đỏ — mà test đỏ vì dữ liệu thử nghiệm thì chẳng nói lên điều gì. Giờ nó tạo
 một file SQLite tạm, chạy `prisma db push` + seed vào đó rồi xoá đi.
+
+## Bước 8 — Hoàn thiện
+
+### Kiểm thử đầu-cuối chạy trên database và cổng riêng
+`playwright.config.ts` dựng lại `prisma/e2e.db` từ seed trước mỗi lần chạy và
+khởi động máy chủ ở cổng 3100 — không bao giờ đụng `dev.db` hay cổng 3000. Một
+máy chủ thứ hai ở cổng 3101 chạy trên `prisma/e2e-empty.db` (dự án trống) để
+kiểm tra trạng thái rỗng. Các kịch bản chạy tuần tự (`workers: 1`) vì chúng ghi
+vào cùng một database và kịch bản sau nhìn thấy dữ liệu kịch bản trước để lại.
+
+### Màn hình gắn `data-kpi` / `data-plan-total` cho kiểm thử
+Thẻ KPI hiện số rút gọn ("2,24 tỷ") và còn có hiệu ứng đếm lên, nên đọc chữ trên
+màn hình để so sánh thì vừa mong manh vừa sai. Mỗi thẻ mang thêm `data-value` là
+số đồng đầy đủ; kiểm thử so `bigint`, đúng tinh thần mục 7.
+
+### Luật gợi ý dòng kế hoạch được siết chặt
+Luật cũ (trùng một từ là đủ) cho ra gợi ý sai hàng loạt: "sơn chống thấm" khớp
+"Máy nước nóng NLMT 180L (**Sơn** Hà / Đại Thành)", "đèn ốp trần **phòng khách**"
+khớp "Rèm cửa 2 lớp + màn (4 PN + **phòng khách**)". Dán 9 dòng vào Nhập nhanh
+thì 6 dòng bị gợi ý nhầm.
+
+Gợi ý sai nguy hiểm hơn là không gợi ý: bấm "đã mua" nhầm dòng thì một món vẫn
+phải mua lại biến mất khỏi dự báo. Luật mới: bỏ từ chung (dùng chung bộ từ với
+`lib/keywords.ts`), phải trùng **ít nhất hai** từ có nghĩa, và số từ trùng phải
+phủ ít nhất 40% tên dòng kế hoạch — trừ khi khoản chi nằm đúng hạng mục của dòng
+ấy, khi đó một từ là đủ. Sau khi sửa: 9 dòng trên không còn gợi ý sai nào, các
+trường hợp khớp thật vẫn khớp.
+
+### Hai màu trong bảng màu mục 8 được đậm thêm cho đủ AA
+Mục 8 ghi `--muted: #7A766F` và `--warning: #A15C07`, nhưng mục 7 đòi tương phản
+AA (4,5:1). Đo thật: muted chỉ đạt 4,32:1 trên nền `#FAFAF8` và 4,11:1 trên
+`#F5F4F1`; warning đạt 4,45:1 trên nền `--warning-soft`. Hai yêu cầu đá nhau, và
+"đọc được" thắng "đúng mã màu": `#6E6A63` (4,89:1 ở nền khó nhất) và `#9A5806`
+(4,78:1). Nhìn gần như không khác. Bảng màu chế độ tối đã đạt sẵn, giữ nguyên.
+
+Chỗ dùng `opacity-70` trong thẻ dự báo cũng bị bỏ: nó kéo chữ xuống 2,56:1.
+
+### Biểu đồ: ẩn ruột SVG khỏi trình đọc màn hình
+Recharts sinh ra hàng chục `<path role="img">` không tên. `ChartShell` giữ
+`role="img"` + nhãn ở ngoài, còn ruột thì `aria-hidden` và bị gỡ `tabindex` (một
+`MutationObserver` theo dõi vì Recharts vẽ lại khi đổi kích thước). Trình đọc màn
+hình đọc nhãn và **bảng số** đi kèm — vốn đã có sẵn trong `ChartShell`.
+
+### Hộp thoại dùng chung một cách cư xử bàn phím
+`useModalKeys` (tách từ `Drawer`) khoá tiêu điểm, đóng bằng Esc, khoá cuộn nền và
+trả tiêu điểm về chỗ cũ. Trước đó hộp Nhập nhanh tự dựng riêng nên **không đóng
+được bằng Esc** và không khoá tiêu điểm.
+
+### Sổ chi trống và sổ bị lọc hết là hai chuyện khác nhau
+Trước đó cả hai đều hiện "Không có khoản chi nào khớp bộ lọc" — người dùng mới
+mở app đi tìm cái bộ lọc không tồn tại. Giờ `ExpenseTable` nhận thêm
+`totalInProject` để phân biệt.
+
+### Hiệu năng
+`npm run perf` nhân seed lên 5.000 khoản chi rồi đo đúng phần máy chủ làm mỗi
+lần mở trang (đọc snapshot + dựng index + tính mọi chỉ số), lấy lần **chậm
+nhất** trong 5 lần — người dùng cảm nhận lần chậm nhất. Kết quả: ~240 ms, ngưỡng
+1.000 ms. Không cần cache, nên cũng không có cache nào có thể trả về số cũ.
