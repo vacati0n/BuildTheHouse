@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------
+   Design system "Minimal stylist" — mục 8 của REQUIREMENTS.md
+   Yên tĩnh, rõ ràng, sang. Một màu nhấn duy nhất.
+   --------------------------------------------------------------- */
+:root {
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --surface-2: #f5f4f1;
+  --border: #e8e6e1;
+  --ink: #1c1b19;
+  --muted: #7a766f;
+  --accent: #2f5d50;
+  --accent-ink: #ffffff;
+  --accent-soft: #dce7e2;
+  --danger: #b3261e;
+  --danger-soft: #f7e4e3;
+  --warning: #a15c07;
+  --warning-soft: #f8ecdc;
+  --ring: #2f5d50;
+}
+
+.dark {
+  --bg: #121211;
+  --surface: #1a1a18;
+  --surface-2: #211f1d;
+  --border: #2a2926;
+  --ink: #f2f1ee;
+  --muted: #9c988f;
+  --accent: #7fb7a4;
+  --accent-ink: #10201b;
+  --accent-soft: #24352f;
+  --danger: #ef9a93;
+  --danger-soft: #3a211f;
+  --warning: #e0ab62;
+  --warning-soft: #352a19;
+  --ring: #7fb7a4;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+
+  /* Thang chữ 12 / 14 / 16 / 20 / 28 / 40 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.75rem;
+  --text-xl--line-height: 2.125rem;
+  --text-kpi: 2.5rem;
+  --text-kpi--line-height: 2.75rem;
+
+  --radius-card: 14px;
+
+  --spacing: 0.5rem; /* lưới 8px */
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11";
+  }
+  /* Số là nhân vật chính */
+  .num,
+  table td,
+  table th {
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+}
+
+@layer components {
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    transition: box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .card-hover:hover {
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.05);
+  }
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--surface-2) 25%,
+      var(--border) 37%,
+      var(--surface-2) 63%
+    );
+    background-size: 400% 100%;
+    animation: shimmer 1.4s ease infinite;
+    border-radius: 6px;
+  }
+  @keyframes shimmer {
+    0% {
+      background-position: 100% 50%;
+    }
+    100% {
+      background-position: 0 50%;
+    }
+  }
+  .link-quiet {
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 3px;
+  }
+  .link-quiet:hover {
+    text-decoration-color: var(--accent);
+  }
+}
+
+/* Bảng số liệu ẩn kèm biểu đồ (accessibility) */
+.sr-only-table {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

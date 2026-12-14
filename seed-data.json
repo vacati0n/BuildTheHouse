@@ -1,0 +1,2217 @@
+{
+  "_note": "Dữ liệu thật trích từ file Excel Quan_ly_chi_phi_lam_nha_chi_tiet.xlsx ngày 15/12/2026. Dùng làm seed và để kiểm thử: các KPI tính từ seed phải khớp mục expected_kpis.",
+  "project": {
+    "name": "Nhà 3 tầng – 4 PN – 4 WC",
+    "budget": 2500000000,
+    "currency": "VND"
+  },
+  "groups": [
+    {
+      "code": "1",
+      "name": "CHUẨN BỊ & PHÁP LÝ",
+      "budget": null
+    },
+    {
+      "code": "2",
+      "name": "HĐ TRỌN GÓI PHẦN THÔ + NC HOÀN THIỆN",
+      "budget": 1610000000
+    },
+    {
+      "code": "3",
+      "name": "ĐIỆN NƯỚC",
+      "budget": null
+    },
+    {
+      "code": "4",
+      "name": "VẬT TƯ XÂY DỰNG & HOÀN THIỆN",
+      "budget": null
+    },
+    {
+      "code": "5",
+      "name": "CỬA, CỔNG, LAN CAN",
+      "budget": null
+    },
+    {
+      "code": "6",
+      "name": "THIẾT BỊ VỆ SINH & BẾP",
+      "budget": null
+    },
+    {
+      "code": "7",
+      "name": "NỘI THẤT",
+      "budget": null
+    },
+    {
+      "code": "8",
+      "name": "CÂY CẢNH & CẢNH QUAN",
+      "budget": null
+    },
+    {
+      "code": "9",
+      "name": "CHI PHÍ KHÁC",
+      "budget": null
+    }
+  ],
+  "items": [
+    {
+      "code": "1.1",
+      "group": "1",
+      "name": "Thiết kế bản vẽ",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": "Anh báo 07/11: 65tr"
+    },
+    {
+      "code": "1.2",
+      "group": "1",
+      "name": "Pháp lý & đăng ký điện nước ban đầu",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "1.3",
+      "group": "1",
+      "name": "Xin giấy phép xây dựng",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "1.4",
+      "group": "1",
+      "name": "Khảo sát địa chất",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "1.5",
+      "group": "1",
+      "name": "Phá dỡ, san lấp mặt bằng",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "1.6",
+      "group": "1",
+      "name": "Điện nước thi công tạm",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "2.1",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 1",
+      "vendor": null,
+      "budget": 32200000,
+      "variation": null,
+      "note": "Đã tạm ứng khi ký HĐ"
+    },
+    {
+      "code": "2.2",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 2",
+      "vendor": null,
+      "budget": 161000000,
+      "variation": null,
+      "note": "Đã tạm ứng – đã gồm 30tr phát sinh móng"
+    },
+    {
+      "code": "2.3",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 3",
+      "vendor": null,
+      "budget": 161000000,
+      "variation": null,
+      "note": "Đã tạm ứng"
+    },
+    {
+      "code": "2.4",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 4",
+      "vendor": null,
+      "budget": 241500000,
+      "variation": null,
+      "note": "Đã tạm ứng"
+    },
+    {
+      "code": "2.5",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 5",
+      "vendor": null,
+      "budget": 241500000,
+      "variation": null,
+      "note": "Đã tạm ứng"
+    },
+    {
+      "code": "2.6",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 6 (Phát sinh cầu thang & các hạng mục khác)",
+      "vendor": null,
+      "budget": null,
+      "variation": 176514858,
+      "note": "Đã tạm ứng – tạm ứng phát sinh cầu thang + linh tinh"
+    },
+    {
+      "code": "2.7",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 7",
+      "vendor": null,
+      "budget": 209300000,
+      "variation": null,
+      "note": "Đã tạm ứng"
+    },
+    {
+      "code": "2.8",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 8",
+      "vendor": null,
+      "budget": 161000000,
+      "variation": null,
+      "note": "Đã tạm ứng"
+    },
+    {
+      "code": "2.9",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 9",
+      "vendor": null,
+      "budget": 161000000,
+      "variation": null,
+      "note": "Đã tạm ứng"
+    },
+    {
+      "code": "2.10",
+      "group": "2",
+      "name": "Tạm ứng giai đoạn 10",
+      "vendor": null,
+      "budget": 161000000,
+      "variation": null,
+      "note": "Chưa tạm ứng"
+    },
+    {
+      "code": "2.11",
+      "group": "2",
+      "name": "Bàn giao nhà",
+      "vendor": null,
+      "budget": 32200000,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "2.12",
+      "group": "2",
+      "name": "Bảo hành 12 tháng từ ngày bàn giao nghiệm thu công trình",
+      "vendor": null,
+      "budget": 48300000,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "2.13",
+      "group": "2",
+      "name": "Phát sinh móng",
+      "vendor": null,
+      "budget": null,
+      "variation": 30000000,
+      "note": "Đã trả trong đợt 2 (192tr)"
+    },
+    {
+      "code": "3.1",
+      "group": "3",
+      "name": "Vật tư điện nước – Thiên Phát",
+      "vendor": "Thiên Phát",
+      "budget": null,
+      "variation": null,
+      "note": "Đợt 1–7 đã TT. Đợt 8 đang lấy vật tư, chưa TT; dự kiến còn đợt 9, 10"
+    },
+    {
+      "code": "3.2",
+      "group": "3",
+      "name": "Vật tư điện nước – Sinh Thu",
+      "vendor": "Sinh Thu",
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.3",
+      "group": "3",
+      "name": "Đèn chiếu sáng",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.4",
+      "group": "3",
+      "name": "Thiết bị điện thông minh (Aqara)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.5",
+      "group": "3",
+      "name": "Camera, internet",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.6",
+      "group": "3",
+      "name": "Ống đồng máy lạnh âm tường",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.7",
+      "group": "3",
+      "name": "Công tắc, ổ cắm",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.8",
+      "group": "3",
+      "name": "Tủ điện, CB",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.9",
+      "group": "3",
+      "name": "Điện nước ngoài sân",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": "Chưa làm – còn phải mua thêm vật tư, chưa có số"
+    },
+    {
+      "code": "3.10",
+      "group": "3",
+      "name": "Bồn nước, máy bơm",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "3.11",
+      "group": "3",
+      "name": "Máy nước nóng / năng lượng mặt trời",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.1",
+      "group": "4",
+      "name": "Ngói lợp mái (kèm vận chuyển, bốc dỡ)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.2",
+      "group": "4",
+      "name": "Gạch ốp lát (kèm vận chuyển)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.3",
+      "group": "4",
+      "name": "Keo, ke, ron gạch",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.4",
+      "group": "4",
+      "name": "Nẹp (inox, nhôm)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.5",
+      "group": "4",
+      "name": "Chống thấm, thoát nước (vải địa, vỉ thoát)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.6",
+      "group": "4",
+      "name": "Đá granite (cầu thang, bậc, mặt tiền)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.7",
+      "group": "4",
+      "name": "Sơn, bột bả",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.8",
+      "group": "4",
+      "name": "Trần thạch cao",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "4.9",
+      "group": "4",
+      "name": "Sàn gỗ & phụ kiện (lót sàn...)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.1",
+      "group": "5",
+      "name": "Cửa chính",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.2",
+      "group": "5",
+      "name": "Cửa phòng",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.3",
+      "group": "5",
+      "name": "Cửa sổ",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.4",
+      "group": "5",
+      "name": "Cửa WC",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.5",
+      "group": "5",
+      "name": "Lan can, tay vịn cầu thang",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.6",
+      "group": "5",
+      "name": "Cổng, hàng rào",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "5.7",
+      "group": "5",
+      "name": "Khung bảo vệ",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.1",
+      "group": "6",
+      "name": "Bồn cầu",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.2",
+      "group": "6",
+      "name": "Lavabo, vòi",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.3",
+      "group": "6",
+      "name": "Sen tắm",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.4",
+      "group": "6",
+      "name": "Phụ kiện WC (gương, kệ...)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.5",
+      "group": "6",
+      "name": "Tủ bếp",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.6",
+      "group": "6",
+      "name": "Bếp, máy hút mùi",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.7",
+      "group": "6",
+      "name": "Chậu rửa, vòi bếp",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.8",
+      "group": "6",
+      "name": "Đồ dùng bếp (nồi, chảo...)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "6.9",
+      "group": "6",
+      "name": "Đá bếp (mặt đá tủ bếp)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "7.1",
+      "group": "7",
+      "name": "Nội thất gỗ công nghiệp (HĐ)",
+      "vendor": null,
+      "budget": 147951330,
+      "variation": null,
+      "note": "Đã ký HĐ 147.951.330"
+    },
+    {
+      "code": "7.2",
+      "group": "7",
+      "name": "Nội thất gỗ tự nhiên (cửa chính, cửa sổ, đồ rời)",
+      "vendor": null,
+      "budget": 71000000,
+      "variation": null,
+      "note": "⚠ THẦU BỎ TRỐN (12/2026) – HĐ chấm dứt. Đã ứng 71tr (50tr + 21tr), coi như mất / đang đòi. (HĐ gốc ~150tr + PS ~10tr)"
+    },
+    {
+      "code": "7.3",
+      "group": "7",
+      "name": "Sofa, bàn trà",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "7.4",
+      "group": "7",
+      "name": "Rèm cửa",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "7.5",
+      "group": "7",
+      "name": "Điều hòa",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "7.6",
+      "group": "7",
+      "name": "Thiết bị điện tử, gia dụng",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "7.7",
+      "group": "7",
+      "name": "Gỗ tự nhiên làm lại – tự mua gỗ + thuê thợ tính công",
+      "vendor": null,
+      "budget": 150000000,
+      "variation": null,
+      "note": "Làm lại phần của thầu bỏ trốn (cửa chính, cửa sổ, ốp cầu thang, đồ rời). Dự toán 150tr là TẠM (= giá HĐ cũ) – anh sửa khi tính được tiền gỗ + công thợ"
+    },
+    {
+      "code": "7.8",
+      "group": "7",
+      "name": "Bàn, ghế khác",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "8.1",
+      "group": "8",
+      "name": "Cây cảnh",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "8.2",
+      "group": "8",
+      "name": "Vận chuyển, trồng cây",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "8.3",
+      "group": "8",
+      "name": "Đất, phân, chậu",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "8.4",
+      "group": "8",
+      "name": "Đá, sỏi, tiểu cảnh",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "8.5",
+      "group": "8",
+      "name": "Thiết bị tưới, phun sương",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.1",
+      "group": "9",
+      "name": "Bồi dưỡng thợ",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": "Anh báo 07/11: tổng đến nay 15tr"
+    },
+    {
+      "code": "9.2",
+      "group": "9",
+      "name": "Giám sát",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.3",
+      "group": "9",
+      "name": "Vận chuyển, dọn xà bần",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.4",
+      "group": "9",
+      "name": "Ăn uống, nước uống cho thợ",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.5",
+      "group": "9",
+      "name": "Lễ cúng (động thổ, đổ mái, nhập trạch)",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.6",
+      "group": "9",
+      "name": "Đấu nối điện nước, hoàn công",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.7",
+      "group": "9",
+      "name": "Dụng cụ, đồ lặt vặt",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    },
+    {
+      "code": "9.8",
+      "group": "9",
+      "name": "Dự phòng",
+      "vendor": null,
+      "budget": null,
+      "variation": null,
+      "note": null
+    }
+  ],
+  "direct_payments": [
+    {
+      "item": "1.1",
+      "description": "Thiết kế bản vẽ",
+      "amount": 65000000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.1",
+      "description": "Tạm ứng giai đoạn 1",
+      "amount": 32200000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.2",
+      "description": "Tạm ứng giai đoạn 2",
+      "amount": 192000000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.3",
+      "description": "Tạm ứng giai đoạn 3",
+      "amount": 161000000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.4",
+      "description": "Tạm ứng giai đoạn 4",
+      "amount": 241500000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.5",
+      "description": "Tạm ứng giai đoạn 5",
+      "amount": 241500000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.6",
+      "description": "Tạm ứng giai đoạn 6 (Phát sinh cầu thang & các hạng mục khác)",
+      "amount": 176514858,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.7",
+      "description": "Tạm ứng giai đoạn 7",
+      "amount": 209300000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.8",
+      "description": "Tạm ứng giai đoạn 8",
+      "amount": 161000000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "2.9",
+      "description": "Tạm ứng giai đoạn 9",
+      "amount": 161000000,
+      "status": "paid",
+      "kind": "direct"
+    },
+    {
+      "item": "9.1",
+      "description": "Bồi dưỡng thợ",
+      "amount": 15000000,
+      "status": "paid",
+      "kind": "direct"
+    }
+  ],
+  "expenses": [
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 1 (co, ống)",
+      "amount": 10342762,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 2",
+      "amount": 1704983,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 3",
+      "amount": 549780,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 4",
+      "amount": 3915013,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 5",
+      "amount": 10767245,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 6",
+      "amount": 15894824,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 7",
+      "amount": 31145605,
+      "vendor": "Thiên Phát",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.2",
+      "description": "Sinh Thu – đợt 1",
+      "amount": 3333500,
+      "vendor": "Sinh Thu",
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.5",
+      "description": "Bộ lưu điện camera",
+      "amount": 98000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn downlight",
+      "amount": 3516486,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn vuông bậc thang",
+      "amount": 544000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn led nhôm 3W",
+      "amount": 275986,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn led nhôm cầu thang",
+      "amount": 221208,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 4000K 12W (3)",
+      "amount": 474397,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 4000K 12W (5)",
+      "amount": 781887,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 4000K 12W (7)",
+      "amount": 1104002,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 4000K 12W (1)",
+      "amount": 158133,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 3000K 7W (4)",
+      "amount": 512160,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 4000K 12W (5)",
+      "amount": 781887,
+      "vendor": null,
+      "note": "Trùng số với dòng đèn spotlight (5) phía trên – anh kiểm tra",
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn ốp nổi lon 4000K 12W",
+      "amount": 5233386,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn spotlight 4000K 12W (5)",
+      "amount": 789687,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.4",
+      "description": "Aqara Hub M2 (2)",
+      "amount": 1281400,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.4",
+      "description": "Khóa cửa chính Aqara D200i",
+      "amount": 9987400,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn ốp trần + cảm biến",
+      "amount": 1196335,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.4",
+      "description": "Aqara D1 2 nút có N",
+      "amount": 476161,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.4",
+      "description": "Combo công tắc + cảm biến + ray",
+      "amount": 6696959,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.4",
+      "description": "Aqara dice",
+      "amount": 292500,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.1",
+      "description": "Thiên Phát – đợt 8 (đang lấy vật tư lẻ)",
+      "amount": null,
+      "vendor": "Thiên Phát",
+      "note": "Chưa chốt số tiền; dự kiến còn đợt 9, 10",
+      "status": "unpaid"
+    },
+    {
+      "item": "4.7",
+      "description": "Sơn nội thất + bột bả + vật tư",
+      "amount": 33255000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.7",
+      "description": "Sơn chống thấm PU S700 + màu (6)",
+      "amount": 13740000,
+      "vendor": null,
+      "note": null,
+      "status": "unpaid"
+    },
+    {
+      "item": "4.7",
+      "description": "Sơn chống thấm (3) + lô + các đợt lấy lẻ sau – TẠM TÍNH",
+      "amount": 13005000,
+      "vendor": null,
+      "note": "Tổng sơn đã lấy ~60tr (anh báo 14/12) – còn lấy thêm, chốt khi xong công trình. Số này = 60tr − 33.255.000 − 13.740.000",
+      "status": "unpaid"
+    },
+    {
+      "item": "4.1",
+      "description": "Ngói",
+      "amount": 35839000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.1",
+      "description": "Vận chuyển ngói",
+      "amount": 3500000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.1",
+      "description": "Bốc dỡ ngói xuống công trình",
+      "amount": 500000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.3",
+      "description": "Keo dán gạch – đợt 1",
+      "amount": 2200000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.2",
+      "description": "Gạch mẫu + phí vận chuyển",
+      "amount": 621200,
+      "vendor": null,
+      "note": "571.200 + 50.000 ship",
+      "status": "paid"
+    },
+    {
+      "item": "4.2",
+      "description": "Xe vận chuyển gạch",
+      "amount": 4000000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.2",
+      "description": "Tiền gạch",
+      "amount": 74066400,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.4",
+      "description": "Nẹp inox T",
+      "amount": 41400,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.5",
+      "description": "Vải địa kỹ thuật",
+      "amount": 150000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.5",
+      "description": "Vỉ thoát nước",
+      "amount": 523000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.4",
+      "description": "Nẹp nhôm dưới",
+      "amount": 252000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.4",
+      "description": "Nẹp nhôm trên",
+      "amount": 616000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "Cây kiểm tra tường bộp",
+      "amount": 50000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "Lưới che",
+      "amount": 157000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "Mỏ lết nhỏ",
+      "amount": 91560,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "Mỏ lết lớn",
+      "amount": 155600,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "Thước mét",
+      "amount": 93733,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "Máy khoan pin",
+      "amount": 694193,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.6",
+      "description": "Thi công ống đồng âm tường (đơn vị ngoài)",
+      "amount": 18550000,
+      "vendor": null,
+      "note": "Thuê đơn vị ngoài, không thuộc HĐ thầu chính",
+      "status": "paid"
+    },
+    {
+      "item": "7.1",
+      "description": "Nội thất gỗ CN – tạm ứng",
+      "amount": 55000000,
+      "vendor": null,
+      "note": "HĐ 147.951.330",
+      "status": "paid"
+    },
+    {
+      "item": "7.2",
+      "description": "Nội thất gỗ tự nhiên – ứng đợt 1",
+      "amount": 10000000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.2",
+      "description": "Nội thất gỗ tự nhiên – ứng đợt 2",
+      "amount": 5000000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.2",
+      "description": "Nội thất gỗ tự nhiên – ứng đợt 3",
+      "amount": 35000000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.6",
+      "description": "Tủ lạnh",
+      "amount": 18390000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.6",
+      "description": "Máy chiếu",
+      "amount": 6787500,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.1",
+      "description": "Bồn cầu Xiaomi",
+      "amount": 3953750,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.7",
+      "description": "Chậu rửa Konox",
+      "amount": 4959500,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.7",
+      "description": "Vòi rửa chén Bunos",
+      "amount": 908200,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.8",
+      "description": "Chảo Elmich",
+      "amount": 404598,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.3",
+      "description": "Nêm + ke ốp gạch",
+      "amount": null,
+      "vendor": null,
+      "note": "Đã lấy hàng, chưa có số tiền",
+      "status": "unpaid"
+    },
+    {
+      "item": "8.1",
+      "description": "2 cây phát tài núi",
+      "amount": 2800000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "8.2",
+      "description": "Vận chuyển 2 cây phát tài núi",
+      "amount": 2300000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "1.2",
+      "description": "Chi phí pháp lý + đăng ký điện nước ban đầu",
+      "amount": 10000000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Hộc âm tường",
+      "amount": 1485000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.1",
+      "description": "Tiền cho thợ nhậu",
+      "amount": 1463000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.2",
+      "description": "Cọc 1 lavabo",
+      "amount": 400000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.6",
+      "description": "Máy giặt",
+      "amount": 9441000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.6",
+      "description": "Bếp từ",
+      "amount": 9522900,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn quang hợp",
+      "amount": 1231056,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.5",
+      "description": "Camera H6C",
+      "amount": 644250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.5",
+      "description": "Camera H9C",
+      "amount": 1580150,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 1",
+      "amount": 239700,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 2",
+      "amount": 146080,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 3",
+      "amount": 284928,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 1",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 2",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 3",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 4",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 5",
+      "amount": 397500,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 6",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 4",
+      "amount": 142428,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 5",
+      "amount": 146080,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 6",
+      "amount": 142428,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 7",
+      "amount": 149732,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 8",
+      "amount": 149732,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 9",
+      "amount": 149732,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn LED cầu thang 10",
+      "amount": 142428,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 7",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 8",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 9",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 10",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 11",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Ổ cắm 12",
+      "amount": 161250,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "Đèn tròn tường",
+      "amount": 126180,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.2",
+      "description": "Gạch trang trí",
+      "amount": 23690000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.2",
+      "description": "Vận chuyển gạch trang trí",
+      "amount": 270000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.9",
+      "description": "Lót sàn gỗ cao su",
+      "amount": 356000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.3",
+      "description": "Keo dán gạch – 30 bao Sika nền",
+      "amount": 5700000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.3",
+      "description": "Keo dán gạch – 30 bao Sika tường",
+      "amount": 6600000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.2",
+      "description": "Phát sinh gạch NVS tầng trên cùng",
+      "amount": 4411000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.7",
+      "description": "Điện nước đợt mới: ổ cắm, công tắc, quạt hút âm trần, bơm tăng áp",
+      "amount": 16944818,
+      "vendor": null,
+      "note": "Gộp 1 lần lấy hàng; gồm cả bơm tăng áp",
+      "status": "paid"
+    },
+    {
+      "item": "7.2",
+      "description": "Nội thất gỗ tự nhiên – ứng thêm 21tr (tổng đã ứng 71tr)",
+      "amount": 21000000,
+      "vendor": null,
+      "note": "⚠ Thầu bỏ trốn, bỏ xưởng, mất liên lạc (12/2026)",
+      "status": "paid"
+    },
+    {
+      "item": "7.7",
+      "description": "Mua gỗ tự nhiên (tự làm, thuê thợ)",
+      "amount": 12490000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.7",
+      "description": "Vận chuyển gỗ",
+      "amount": 100000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "8.3",
+      "description": "Trấu và xơ dừa trồng cây",
+      "amount": 150000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.3",
+      "description": "Thuê xe chở giường gỗ về nhà",
+      "amount": 150000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.9",
+      "description": "Cọc đá bếp",
+      "amount": 10000000,
+      "vendor": null,
+      "note": "Tiền cọc – chưa có tổng giá trị đá bếp",
+      "status": "paid"
+    },
+    {
+      "item": "7.8",
+      "description": "Tiền bàn",
+      "amount": 1100000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "7.8",
+      "description": "Vận chuyển bàn",
+      "amount": 250000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.2",
+      "description": "Bồn lavabo + mặt đá tầng trệt",
+      "amount": 450000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.2",
+      "description": "Lavabo NVS phòng con",
+      "amount": 2800000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "6.2",
+      "description": "Lavabo master (ngoài)",
+      "amount": 2500000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "1 đèn tròn tường",
+      "amount": 252500,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "2 đèn tròn tường",
+      "amount": 447600,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "8.5",
+      "description": "1 máy phun sương",
+      "amount": 2094000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "8.3",
+      "description": "Phân chăm mai",
+      "amount": 73388,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "1 đèn thả bếp",
+      "amount": 722760,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "4 đèn tròn tường",
+      "amount": 908960,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "9.7",
+      "description": "2 foam đen",
+      "amount": 294000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "1 đèn cầu thang",
+      "amount": 131472,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "3.3",
+      "description": "1 đèn cầu thang",
+      "amount": 146080,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    },
+    {
+      "item": "4.3",
+      "description": "Keo dán gạch sàn – 5 bao",
+      "amount": 950000,
+      "vendor": null,
+      "note": null,
+      "status": "paid"
+    }
+  ],
+  "purchase_plan": [
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Điện nước",
+      "name": "Vật tư điện nước Thiên Phát đợt 8–10",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 25000000,
+      "price_saving": 25000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Các đợt trước TB ~10tr/đợt"
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Điện nước",
+      "name": "Điện nước ngoài sân (ống, dây, đèn sân, hố ga)",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 10000000,
+      "price_saving": 8000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Phụ thuộc diện tích sân"
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Vật tư",
+      "name": "Thanh toán sơn chống thấm (3) + lô – đã lấy, chưa có giá",
+      "qty": 1,
+      "unit": "lô",
+      "price_mid": 7000000,
+      "price_saving": 7000000,
+      "deferrable": false,
+      "status": "done",
+      "note": "Đã chuyển sang công nợ sơn (Sổ chi lẻ – tạm tính ~60tr tổng)"
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Vật tư",
+      "name": "Gạch trang trí + vật liệu ốp lát còn lại",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 15000000,
+      "price_saving": 10000000,
+      "deferrable": false,
+      "status": "done",
+      "note": "Ước tính – cập nhật khi có báo giá"
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Vật tư",
+      "name": "Nêm + ke ốp gạch – đã lấy hàng",
+      "qty": 1,
+      "unit": "lô",
+      "price_mid": 1000000,
+      "price_saving": 1000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Vật tư",
+      "name": "Keo dán gạch, ron – các đợt còn lại",
+      "qty": 1,
+      "unit": "lô",
+      "price_mid": 4000000,
+      "price_saving": 3500000,
+      "deferrable": false,
+      "status": "done",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Nước",
+      "name": "Bồn nước inox 1.500L + chân bồn",
+      "qty": 1,
+      "unit": "bộ",
+      "price_mid": 5500000,
+      "price_saving": 4500000,
+      "deferrable": false,
+      "status": "done",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Nước",
+      "name": "Máy bơm tăng áp",
+      "qty": 1,
+      "unit": "cái",
+      "price_mid": 2500000,
+      "price_saving": 2000000,
+      "deferrable": false,
+      "status": "done",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Nước",
+      "name": "Máy nước nóng NLMT 180L (Sơn Hà / Đại Thành)",
+      "qty": 1,
+      "unit": "bộ",
+      "price_mid": 9000000,
+      "price_saving": 7000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Hoặc bình nóng lạnh từng WC"
+    },
+    {
+      "phase": "ĐỢT 1 – Ngay bây giờ (đang ốp lát, hoàn thiện điện nước)",
+      "group": "Cửa",
+      "name": "Cửa phòng ngủ + khóa (composite / gỗ CN)",
+      "qty": 4,
+      "unit": "bộ",
+      "price_mid": 4500000,
+      "price_saving": 3500000,
+      "deferrable": false,
+      "status": "done",
+      "note": "Đặt sớm, sản xuất 2–3 tuần. Nếu cửa phòng đã trong HĐ thầu / gỗ TN thì xóa dòng này"
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Lan can",
+      "name": "Lan can sắt (cầu thang + ban công)",
+      "qty": 20,
+      "unit": "md",
+      "price_mid": 1000000,
+      "price_saving": 750000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Cầu thang ốp gỗ đã trong HĐ gỗ TN; nếu tay vịn gỗ cũng trong HĐ thì chỉ còn phần sắt"
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Điện",
+      "name": "Điều hòa inverter 1HP + công lắp (ống đồng đã có)",
+      "qty": 3,
+      "unit": "bộ",
+      "price_mid": 12000000,
+      "price_saving": 9500000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Tầm trung: Daikin/Panasonic; tiết kiệm: Casper/Midea"
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Điện",
+      "name": "Ổ cắm, mặt công tắc thường (ngoài Aqara)",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 5000000,
+      "price_saving": 4000000,
+      "deferrable": false,
+      "status": "done",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Điện",
+      "name": "Tủ điện, CB, chống giật",
+      "qty": 1,
+      "unit": "bộ",
+      "price_mid": 4000000,
+      "price_saving": 3000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Điện",
+      "name": "Camera 4 mắt + đầu ghi + wifi mesh",
+      "qty": 1,
+      "unit": "bộ",
+      "price_mid": 9000000,
+      "price_saving": 5000000,
+      "deferrable": true,
+      "status": "done",
+      "note": "Tiết kiệm: camera wifi Imou/Ezviz"
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Điện",
+      "name": "Đèn còn lại (sân, ban công, gương WC)",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 5000000,
+      "price_saving": 3000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "TBVS",
+      "name": "Bồn cầu cho 3 WC còn lại",
+      "qty": 3,
+      "unit": "cái",
+      "price_mid": 5000000,
+      "price_saving": 3500000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Inax/TOTO tầm trung, hoặc Xiaomi như WC đã mua"
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "TBVS",
+      "name": "Lavabo + vòi",
+      "qty": 4,
+      "unit": "bộ",
+      "price_mid": 3000000,
+      "price_saving": 2000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "TBVS",
+      "name": "Tủ / bàn đá lavabo",
+      "qty": 4,
+      "unit": "bộ",
+      "price_mid": 2500000,
+      "price_saving": 1500000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "TBVS",
+      "name": "Sen cây nóng lạnh",
+      "qty": 4,
+      "unit": "bộ",
+      "price_mid": 5000000,
+      "price_saving": 3000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "TBVS",
+      "name": "Vòi xịt + phụ kiện WC (gương, kệ, lô giấy, thoát sàn)",
+      "qty": 4,
+      "unit": "bộ",
+      "price_mid": 2500000,
+      "price_saving": 1500000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 2 – Lắp thiết bị (sau khi sơn lót)",
+      "group": "Bếp",
+      "name": "Bếp từ đôi (Bosch serie 4 / Hafele)",
+      "qty": 1,
+      "unit": "cái",
+      "price_mid": 13000000,
+      "price_saving": 8000000,
+      "deferrable": false,
+      "status": "done",
+      "note": "Đo theo lỗ khoét tủ bếp gỗ CN. Không dùng hút mùi"
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Nội thất",
+      "name": "Rèm cửa 2 lớp + màn (4 PN + phòng khách)",
+      "qty": 45,
+      "unit": "m²",
+      "price_mid": 400000,
+      "price_saving": 280000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Cần thiết"
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Nội thất",
+      "name": "Sofa + bàn trà",
+      "qty": 1,
+      "unit": "bộ",
+      "price_mid": 15000000,
+      "price_saving": 8000000,
+      "deferrable": true,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Nội thất",
+      "name": "Nệm + chăn ga gối cho 4 giường",
+      "qty": 4,
+      "unit": "bộ",
+      "price_mid": 7000000,
+      "price_saving": 4200000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Cần thiết. Nệm ~5tr + chăn ga gối ~2tr / giường"
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Gia dụng",
+      "name": "Máy sấy (máy giặt đã mua 9.441.000 – ghi ở Sổ chi lẻ)",
+      "qty": 1,
+      "unit": "bộ",
+      "price_mid": 10000000,
+      "price_saving": 6000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": "Máy giặt đã mua 21/11; còn máy sấy"
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Gia dụng",
+      "name": "Đồ gia dụng (nồi cơm, quạt, bộ nồi...)",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 6000000,
+      "price_saving": 4000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Cảnh quan",
+      "name": "Cây cảnh, đất, chậu, tiểu cảnh",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 5000000,
+      "price_saving": 2000000,
+      "deferrable": true,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Khác",
+      "name": "Vệ sinh công nghiệp",
+      "qty": 1,
+      "unit": "lần",
+      "price_mid": 5000000,
+      "price_saving": 4000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Khác",
+      "name": "Bồi dưỡng thợ phần còn lại",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 5000000,
+      "price_saving": 5000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Khác",
+      "name": "Lễ nhập trạch",
+      "qty": 1,
+      "unit": "lần",
+      "price_mid": 5000000,
+      "price_saving": 3000000,
+      "deferrable": false,
+      "status": "todo",
+      "note": null
+    },
+    {
+      "phase": "ĐỢT 3 – Trước khi dọn vào ở",
+      "group": "Khác",
+      "name": "Hoàn công",
+      "qty": 1,
+      "unit": "gói",
+      "price_mid": 10000000,
+      "price_saving": 10000000,
+      "deferrable": false,
+      "status": "deferred",
+      "note": "Trước mắt chưa làm"
+    }
+  ],
+  "expected_kpis": {
+    "Tổng ngân sách": 2500000000,
+    "Tổng dự toán các nhóm (nếu có)": 2185466188,
+    "Ngân sách chưa phân bổ": 314533812,
+    "Trong đó: phát sinh": 206514858,
+    "Đã chi": 2243690810,
+    "– khoản lớn": 1656014858,
+    "– chi lẻ": 587675952,
+    "Còn lại so với ngân sách": 256309190,
+    "% ngân sách đã chi": 0.897476324,
+    "Số mục vượt dự toán": 1,
+    "Chi lẻ chưa chọn mục": 0,
+    "Công nợ: đã lấy hàng chưa thanh toán": 26745000,
+    "– số khoản chưa có số tiền": 2,
+    "Đã chi + công nợ": 2270435810,
+    "Còn phải trả theo HĐ / dự toán": 470861330,
+    "DỰ BÁO TỔNG CHI": 2741297140,
+    "Dư (+) / Thiếu (–) so với ngân sách": -241297140,
+    "Kế hoạch mua còn lại – tầm trung": 287700000,
+    "Kế hoạch mua còn lại – tiết kiệm": 204100000,
+    "DỰ BÁO KHI HOÀN THIỆN – tầm trung": 3028997140,
+    "DỰ BÁO KHI HOÀN THIỆN – tiết kiệm": 2945397140,
+    "Thiếu so với ngân sách – tầm trung": -528997140,
+    "Thiếu so với ngân sách – tiết kiệm": -445397140
+  }
+}

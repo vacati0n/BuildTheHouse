@@ -1,0 +1,267 @@
+// Quản lý chi phí xây nhà — mô hình dữ liệu theo mục 4 REQUIREMENTS.md.
+// Tiền luôn là số nguyên VND (BigInt). Không dùng Float cho tiền.
+// SQLite không hỗ trợ enum của Prisma → dùng String + union type trong lib/finance/types.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id             String   @id @default(cuid())
+  name           String
+  budget         BigInt
+  currency       String   @default("VND")
+  contingencyPct Int      @default(5)
+  nearLimitPct   Int      @default(90)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model CategoryGroup {
+  id        String  @id @default(cuid())
+  code      String  @unique
+  name      String
+  sortOrder Int     @default(0)
+  budget    BigInt?
+
+  items     Item[]
+  contracts Contract[]
+}
+
+model Item {
+  id        String  @id @default(cuid())
+  groupId   String
+  code      String  @unique
+  name      String
+  budget    BigInt?
+  note      String?
+  archived  Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  group        CategoryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  expenses     Expense[]
+  contracts    Contract[]
+  milestones   Milestone[]
+  variations   Variation[]
+  planLines    PlanLine[]
+  keywordRules KeywordRule[]
+
+  @@index([groupId])
+}
+
+model Vendor {
+  id      String  @id @default(cuid())
+  name    String  @unique
+  phone   String?
+  address String?
+  /// CONTRACTOR | SUPPLIER | WORKER | OTHER
+  type    String  @default("SUPPLIER")
+  /// ACTIVE | DEFAULTED | CLOSED
+  status  String  @default("ACTIVE")
+  note    String?
+
+  expenses  Expense[]
+  contracts Contract[]
+}
+
+model Contract {
+  id        String    @id @default(cuid())
+  vendorId  String
+  itemId    String?
+  groupId   String?
+  title     String
+  baseValue BigInt
+  signedAt  DateTime?
+  /// ACTIVE | COMPLETED | TERMINATED_DEFAULT
+  status    String    @default("ACTIVE")
+
+  terminatedAt DateTime?
+  /// Checklist khi thầu bỏ trốn: ngày trình báo, ghi chú bằng chứng
+  reportedAt   DateTime?
+  evidence     String?
+  note         String?
+  /// Ngày bàn giao thực tế — dùng để tính hạn bảo hành (bàn giao + 12 tháng)
+  handoverAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vendor     Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  item       Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  group      CategoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  milestones Milestone[]
+  variations Variation[]
+
+  @@index([vendorId])
+}
+
+model Milestone {
+  id            String    @id @default(cuid())
+  contractId    String
+  itemId        String?
+  name          String
+  plannedAmount BigInt
+  /// ADVANCE | HANDOVER | RETENTION
+  kind          String    @default("ADVANCE")
+  dueDate       DateTime?
+  sortOrder     Int       @default(0)
+
+  contract    Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  expenses    Expense[]
+  allocations ExpenseAllocation[]
+
+  @@index([contractId])
+}
+
+model Variation {
+  id              String  @id @default(cuid())
+  contractId      String
+  itemId          String?
+  name            String
+  estimatedAmount BigInt
+  finalAmount     BigInt?
+  /// ESTIMATED | SETTLED
+  status          String  @default("ESTIMATED")
+  sortOrder       Int     @default(0)
+  note            String?
+
+  contract    Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  expenses    Expense[]
+  allocations ExpenseAllocation[]
+
+  @@index([contractId])
+}
+
+model Expense {
+  id          String    @id @default(cuid())
+  date        DateTime?
+  itemId      String
+  vendorId    String?
+  description String
+  /// NULL = đã lấy hàng nhưng chưa có giá. Không được cộng vào bất kỳ tổng nào.
+  amount      BigInt?
+  /// PAID | UNPAID
+  status      String    @default("PAID")
+  isEstimate  Boolean   @default(false)
+  isDeposit   Boolean   @default(false)
+  /// NORMAL | LOSS | RECOVERY
+  kind        String    @default("NORMAL")
+
+  milestoneId String?
+  variationId String?
+  planLineId  String?
+
+  note      String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  item        Item                @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  vendor      Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  milestone   Milestone?          @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  variation   Variation?          @relation(fields: [variationId], references: [id], onDelete: SetNull)
+  planLine    PlanLine?           @relation(fields: [planLineId], references: [id], onDelete: SetNull)
+  allocations ExpenseAllocation[]
+  attachments Attachment[]
+
+  @@index([itemId])
+  @@index([vendorId])
+  @@index([status])
+  @@index([deletedAt])
+  @@index([date])
+}
+
+/// Một khoản trả thầu có thể chia cho nhiều mốc/phát sinh (vd. đợt 2 = 162tr GĐ2 + 30tr phát sinh móng).
+model ExpenseAllocation {
+  id          String  @id @default(cuid())
+  expenseId   String
+  milestoneId String?
+  variationId String?
+  amount      BigInt
+
+  expense   Expense    @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  milestone Milestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  variation Variation? @relation(fields: [variationId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId])
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  expenseId String
+  filename  String
+  url       String
+  mime      String
+  size      Int
+  createdAt DateTime @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId])
+}
+
+model PlanLine {
+  id          String  @id @default(cuid())
+  /// NOW | INSTALL | MOVE_IN
+  phase       String
+  itemId      String?
+  name        String
+  groupLabel  String?
+  qty         Int     @default(1)
+  unit        String  @default("gói")
+  priceMid    BigInt
+  priceSaving BigInt
+  deferrable  Boolean @default(false)
+  /// TODO | DONE | DEFERRED
+  status      String  @default("TODO")
+  note        String?
+  sortOrder   Int     @default(0)
+
+  item     Item?     @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  expenses Expense[]
+
+  @@index([phase])
+}
+
+model AuditLog {
+  id       String   @id @default(cuid())
+  entity   String
+  entityId String
+  /// CREATE | UPDATE | DELETE | RESTORE
+  action   String
+  summary  String?
+  before   String?
+  after    String?
+  at       DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([at])
+}
+
+/// Học từ lịch sử nhập để Nhập nhanh tự đoán hạng mục.
+model KeywordRule {
+  id      String @id @default(cuid())
+  keyword String @unique
+  itemId  String
+  hits    Int    @default(1)
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+}
+
+model ShareLink {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  label     String    @default("Link chia sẻ")
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+  lastSeen  DateTime?
+}
