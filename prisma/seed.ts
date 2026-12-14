@@ -60,6 +60,7 @@ type SeedFile = {
 };
 
 const MAIN_CONTRACTOR = "Thầu chính – trọn gói phần thô + NC hoàn thiện";
+const PAINT_SUPPLIER = "Cửa hàng sơn";
 const WOOD_CONTRACTOR = "Thầu nội thất gỗ tự nhiên";
 const PANEL_CONTRACTOR = "Thầu nội thất gỗ công nghiệp";
 
@@ -162,6 +163,13 @@ export async function seed(): Promise<void> {
     "Bỏ trốn, bỏ xưởng, mất liên lạc (12/2026). Đã ứng 71tr.",
   );
   for (const e of data.expenses) if (e.vendor) await ensureVendor(e.vendor, "SUPPLIER");
+  // Cửa hàng sơn cho ghi sổ, chốt cuối công trình (bối cảnh #3) — gán cho các khoản sơn.
+  await ensureVendor(
+    PAINT_SUPPLIER,
+    "SUPPLIER",
+    "ACTIVE",
+    "Cho ghi sổ, chốt khi xong công trình. Anh báo tổng đã lấy ~60tr (14/12).",
+  );
 
   // --- Hợp đồng thầu chính (nhóm 2) --------------------------------------
   const mainContract = await prisma.contract.create({
@@ -277,10 +285,12 @@ export async function seed(): Promise<void> {
 
   // 2) Sổ chi lẻ
   for (const e of data.expenses) {
+    // Mục 4.7 = sơn: gom về cửa hàng sơn để màn hình Công nợ chốt sổ được.
+    const vendorName = e.vendor ?? (e.item === "4.7" ? PAINT_SUPPLIER : null);
     await prisma.expense.create({
       data: {
         itemId: itemId.get(e.item)!,
-        vendorId: e.vendor ? vendorId.get(e.vendor)! : null,
+        vendorId: vendorName ? vendorId.get(vendorName)! : null,
         description: e.description,
         amount: e.amount === null ? null : BigInt(e.amount),
         status: e.status === "unpaid" ? "UNPAID" : "PAID",

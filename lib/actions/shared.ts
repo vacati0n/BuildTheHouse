@@ -1,5 +1,4 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
 
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T; message?: string }
@@ -11,9 +10,15 @@ export function fail(error: unknown): ActionResult<never> {
 }
 
 /**
- * Mục 7: sau mỗi thao tác ghi, mọi màn hình phải thấy số mới ngay.
- * Làm mới toàn bộ cây route thay vì cache số tổng ở client.
+ * Mục 7 — "Đúng số là ưu tiên số 1".
+ *
+ * Mọi trang đều `force-dynamic` (khai báo ở app/(main)/layout.tsx) nên KHÔNG có
+ * bản cache nào ở phía máy chủ để phải xoá: mỗi lần render là một lần đọc lại DB.
+ * Việc làm mới màn hình đang mở do `router.refresh()` lo (xem components/use-action.ts).
+ *
+ * Không dùng `revalidatePath("/", "layout")`: nó trả về cây RSC gốc "/" nên
+ * trình duyệt bị nhảy về trang Tổng quan sau mỗi thao tác ghi.
  */
 export function revalidateAll(): void {
-  revalidatePath("/", "layout");
+  // Có chủ đích để trống — xem giải thích ở trên.
 }

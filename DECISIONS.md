@@ -1,0 +1,153 @@
+# Quyết định kỹ thuật
+
+Ghi lại các lựa chọn đã chốt và lý do, để sau này không phải đoán lại.
+
+## Bước 1 — Khởi tạo
+
+### Next.js 15.5.29 (App Router), không phải 15.1.x
+Bản 15.1.6 nằm trong diện cảnh báo bảo mật (CVE-2025-66478). Đã nâng lên bản
+15.x ổn định mới nhất. Không dùng `^15.6.0` vì bản đó chưa tồn tại.
+
+### Tailwind CSS v4, không dùng shadcn/ui
+Toàn bộ design token ở mục 8 được khai báo một lần trong `app/globals.css`
+(`@theme inline` + biến CSS cho light/dark). Component tự viết trong
+`components/ui/` — bộ này chỉ cần 6 primitive, kéo cả shadcn/ui về sẽ mang theo
+Radix và một lớp style phải gỡ ra để hợp với "Minimal stylist" (không shadow,
+viền 1px, bo 14px).
+
+### Dark mode bằng `@custom-variant dark` + class trên `<html>`
+Kèm `THEME_SCRIPT` chạy đồng bộ trước khi render để không nháy sáng.
+
+## Bước 2 — Dữ liệu và lõi tính toán
+
+### Tiền là `BigInt`, không bao giờ là float
+Cột tiền trong Prisma là `BigInt`, mọi phép tính trong `lib/finance/` làm trên
+`bigint`. Chỉ đổi sang `number` ở ranh giới DTO gửi xuống client (VND luôn nhỏ
+hơn 2^53 nên an toàn). Đây là yêu cầu bắt buộc của mục 7: sai số 1 đồng cũng
+là sai.
+
+### Prisma 6.12.0 (ghim cứng), không phải bản mới nhất
+`prisma@latest` lúc cài trỏ vào một bản release candidate (8.0.0-rc) và kéo theo
+vài gói có cảnh báo bảo mật. 6.12.0 là bản ổn định mới nhất **nằm ngoài** dải
+cảnh báo `6.13.0-dev.1 – 7.10.0`, và không cần biên dịch native (Prisma 7 dùng
+driver adapter + better-sqlite3, biên dịch trên Windows rất dễ hỏng).
+
+### SQLite, không dùng enum của Prisma
+SQLite không hỗ trợ enum. Các trường kiểu enum khai báo là `String`, kèm chú
+thích `///` liệt kê giá trị hợp lệ, và được ràng buộc lại bằng union type của
+TypeScript + Zod ở tầng action. Đổi lại: không có ràng buộc ở tầng DB, nên mọi
+đường ghi đều phải đi qua `lib/actions/`.
+
+### Chuẩn hoá Unicode NFC — bắt buộc
+`seed-data.json` dùng Unicode NFD còn mã nguồn dùng NFC, nên
+`"Bảo hành…".startsWith("Bảo hành")` trả về `false` một cách im lặng: loại mốc
+HANDOVER/RETENTION không được gán, tiền giữ bảo hành tính ra 0 thay vì
+48.300.000. `lib/text.ts` cung cấp `nfc()` (chuẩn hoá) và `fold()` (bỏ dấu để
+tìm kiếm). Mọi văn bản từ ngoài vào — seed, import Excel, ô tìm kiếm — phải qua
+`nfc()` trước khi so sánh.
+
+### `lib/finance/` là TypeScript thuần, không import gì từ UI hay Prisma
+Nhận vào một `Snapshot` (object thường), trả ra số. Nhờ vậy test chạy không cần
+database: `tests/unit/helpers/seed-snapshot.ts` dựng `Snapshot` thẳng từ
+`seed-data.json`. Có thêm `tests/unit/seed-db.test.ts` đi qua SQLite thật để
+chắc rằng tầng Prisma không làm lệch số.
+
+### `buildIndex()` dựng sẵn mọi Map một lần
+Gồm cả `paidByMilestone` / `paidByVariation`, nếu không thì thống kê hợp đồng sẽ
+là O(số mốc × số khoản chi). Mục tiêu hiệu năng: dashboard dưới 1 giây với 5.000
+khoản chi.
+
+### `amount = NULL` nghĩa là "chưa có giá"
+Không bao giờ cộng vào bất kỳ tổng nào, nhưng luôn được đếm và hiện trong danh
+sách riêng. Không dùng 0 để thay, vì 0 là một con số hợp lệ.
+
+### Phân bổ khoản chi (`ExpenseAllocation`)
+Một lần chuyển tiền có thể trả cho nhiều đích. Đợt 2 trả 192 triệu được tách
+162 triệu cho mốc "GĐ2" + 30 triệu cho phát sinh móng — chính cách tách này tạo
+ra badge "Trả dư 1.000.000" mà mục 9 yêu cầu.
+
+### `kindRemaining()` cộng dồn theo loại mốc rồi mới cắt âm một lần
+Nếu cắt âm ở từng mốc thì khoản trả dư 1 triệu ở GĐ2 bị bỏ qua, và
+`remainingBeforeHandover + retention` không còn bằng `remaining`.
+
+### Hợp đồng gắn với một hạng mục sẽ "hút" các khoản chi của hạng mục đó
+Nhà thầu gỗ tự nhiên bỏ chạy sau khi nhận 71 triệu, không có mốc nào. Hợp đồng
+gắn hạng mục (`itemId`) tính luôn các khoản chi trên hạng mục đó dù không khai
+báo liên kết; hợp đồng gắn nhóm thì chỉ tính liên kết tường minh, nếu không sẽ
+đếm trùng với hợp đồng chính.
+
+### Thu hồi lưu dưới dạng khoản chi âm (`kind = RECOVERY`)
+`loss = Σ đã trả cho hợp đồng vỡ − Σ thu hồi`. Cách này làm tiền thu hồi giảm
+đúng một lần ở cả "Đã chi" lẫn "Thất thoát".
+
+### Vitest 5.1.2
+Bản 2.1.8 kéo theo cảnh báo RCE của `tinypool`. Nâng thẳng lên bản mới nhất
+(phải gỡ rồi cài lại vì xung đột peer `vite`).
+
+### Cảnh báo bảo mật còn chấp nhận
+`glob` / `unzipper` / `uuid` đi kèm `exceljs@4.4.0`, upstream chưa có bản vá.
+Chấp nhận vì exceljs chỉ chạy phía máy chủ, trên file do chính chủ nhà đã đăng
+nhập tải lên. `postcss 8.4.31` nằm trong bundle riêng của Next, không gỡ được.
+
+## Bước 3 — Nhập nhanh
+
+### Bộ đọc tiền tự viết, không dùng thư viện
+Phải hiểu "1tr1", "250k", "2tr5", "13.740.000", "1,5 tỷ" — không thư viện nào
+làm đúng cả. `lib/parse/money.ts` có test cho từng dạng.
+
+### Số dưới 1.000 được hiểu là nghìn, nhưng phải nói ra
+Gõ "250" thì hiểu là 250.000 và hiện kèm dòng giải thích "250 hiểu là 250.000 ₫"
+(`confidence: "assumed"`). Số từ 1.000 đến dưới 10.000 giữ nguyên nhưng vẫn gắn
+cờ nghi ngờ. Đoán mò mà im lặng thì nguy hiểm hơn là đoán sai mà nói rõ.
+
+### Cụm trạng thái bị gỡ ra trước khi dò tiền
+`findMoneyAtEnd` neo vào cuối chuỗi, nên "sơn chống thấm 13.740.000 chưa trả"
+sẽ không khớp. Giải pháp: gỡ các cụm "chưa trả", "chưa có giá", "tạm tính" ra
+một bản sao để dò tiền, nhưng cắt token tiền khỏi chuỗi gốc để lấy mô tả.
+
+### Gợi ý hạng mục bằng `KeywordRule` học từ dữ liệu cũ
+Seed học 307 cụm từ khoá từ mô tả của 123 khoản chi có sẵn. Mỗi lần người dùng
+sửa hạng mục, luật được cập nhật. Không dùng AI/embedding: offline, tức thì,
+và giải thích được vì sao đoán ra hạng mục đó.
+
+## Bước 4–5 — Giao diện
+
+### Xác thực bằng cookie ký HMAC, không dùng Auth.js
+Chỉ có hai vai: chủ nhà (mật khẩu, sửa được) và người xem (link chia sẻ, chỉ
+đọc). Auth.js mang theo adapter, provider và bảng phụ cho một bài toán 60 dòng.
+Cookie `qlxn_session` ký bằng HMAC-SHA256, `HttpOnly` + `SameSite=Lax`; phiên
+của người xem kiểm tra lại `ShareLink.revokedAt` ở mỗi request nên thu hồi link
+có hiệu lực ngay.
+
+### Mọi Server Action gọi `requireOwner()` ở dòng đầu
+Kiểm tra quyền ở phía máy chủ, không tin vào việc giao diện đã ẩn nút.
+`OwnerOnly` / `useReadOnly` chỉ để giao diện gọn mắt.
+
+### Làm mới dữ liệu bằng `force-dynamic` + `router.refresh()`, không dùng `revalidatePath`
+`revalidatePath("/", "layout")` trả về cây RSC gốc ở `/`, khiến trình duyệt
+nhảy về dashboard sau mỗi thao tác ghi. Mọi trang trong `(main)` đã là
+`force-dynamic` nên không có cache máy chủ để vô hiệu hoá; `router.refresh()`
+là đủ và đúng. `revalidateAll()` giữ lại như một hàm rỗng có chú thích để không
+ai vô tình thêm lại.
+
+`components/use-action.ts` gọi `router.refresh()` **trước** `onSuccess()`: lệnh
+làm mới phát đi từ một component vừa bị gỡ (hộp thoại đóng) sẽ bị bỏ qua, và màn
+hình đứng yên với số cũ — đúng cái lỗi mà mục 7 cấm.
+
+### Xoá mềm (`deletedAt`), không xoá hẳn
+Yêu cầu có lịch sử sửa đổi. `AuditLog` ghi lại mọi thao tác ghi kèm giá trị
+trước/sau.
+
+### "Chốt sổ" thay thế, không cộng thêm
+Khi cửa hàng báo tổng tiền cuối kỳ, các dòng tạm tính / chưa có giá của nhà cung
+cấp đó bị xoá mềm và thay bằng **một** dòng chốt sổ. Nếu cộng thêm thì tổng sẽ
+bị đếm hai lần.
+
+### Biểu đồ Recharts, kèm bảng dữ liệu ẩn
+Mỗi biểu đồ có một `<table class="sr-only-table">` chứa đúng số liệu đang vẽ, để
+đọc được bằng trình đọc màn hình (mục 7).
+
+### Số rút gọn trên thẻ, số đầy đủ trong tooltip
+Thẻ KPI hiện "2,24 tỷ" (`aria-hidden`), kèm `title` và một `sr-only` chứa số
+đầy đủ. Vượt ngân sách hiện chữ "Vượt" bên cạnh màu đỏ — không bao giờ chỉ dùng
+màu để truyền tin.

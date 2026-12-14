@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useAction } from "@/components/use-action";
 import { makeGuesser, parseQuickAdd, type ParsedLine } from "@/lib/parse/quick-add";
 import { parseMoneyInput } from "@/lib/parse/money";
 import { formatVnd } from "@/lib/format";
@@ -27,11 +27,9 @@ export function QuickAddDialog({
   refData: RefData | null;
   onClose: () => void;
 }) {
-  const router = useRouter();
+  const { pending, error, setError, run } = useAction();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   const guess = useMemo(
     () => (refData ? makeGuesser(refData.rules, refData.items) : undefined),
@@ -62,27 +60,17 @@ export function QuickAddDialog({
   }
 
   function save() {
-    setError(null);
-    startTransition(async () => {
-      const res = await createExpensesBatch(
-        kept.map((r) => ({
-          itemId: r.itemId!,
-          description: r.description,
-          amount: r.amount === null ? null : Number(r.amount),
-          status: r.status,
-          isDeposit: r.isDeposit,
-          isEstimate: r.isEstimate,
-          vendorId: r.vendorId,
-          date: new Date().toISOString().slice(0, 10),
-        })),
-      );
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      router.refresh();
-      onClose();
-    });
+    const rowsToSave = kept.map((r) => ({
+      itemId: r.itemId ?? "",
+      description: r.description,
+      amount: r.amount === null ? null : Number(r.amount),
+      status: r.status,
+      isDeposit: r.isDeposit,
+      isEstimate: r.isEstimate,
+      vendorId: r.vendorId,
+      date: new Date().toISOString().slice(0, 10),
+    }));
+    void run(() => createExpensesBatch(rowsToSave), () => onClose());
   }
 
   return (

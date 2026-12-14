@@ -1,0 +1,80 @@
+# Quản lý chi phí xây nhà
+
+Ứng dụng web thay cho file Excel 4 tab, dùng để theo dõi chi phí xây nhà 3 tầng
+(ngân sách 2,5 tỷ). Nhập liệu trên điện thoại, xem tổng quan trên máy tính.
+
+## Yêu cầu
+
+- Node.js 20 trở lên
+- npm 10 trở lên
+
+Không cần cài đặt cơ sở dữ liệu riêng: dự án dùng SQLite, lưu trong một file.
+
+## Chạy lần đầu
+
+```bash
+npm install
+cp .env.example .env     # rồi sửa OWNER_PASSWORD và AUTH_SECRET
+npm run db:push          # tạo bảng
+npm run db:seed          # nạp dữ liệu thật từ seed-data.json
+npm run dev
+```
+
+Mở http://localhost:3000 và đăng nhập bằng mật khẩu đặt ở `OWNER_PASSWORD`.
+
+## Biến môi trường
+
+| Biến | Ý nghĩa |
+| --- | --- |
+| `DATABASE_URL` | Đường dẫn file SQLite, mặc định `file:./dev.db` |
+| `OWNER_PASSWORD` | Mật khẩu của chủ nhà (quyền sửa) |
+| `AUTH_SECRET` | Chuỗi ngẫu nhiên để ký cookie phiên đăng nhập |
+
+`.env` **không** được commit. Sinh `AUTH_SECRET` mới bằng:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+## Các lệnh
+
+| Lệnh | Việc |
+| --- | --- |
+| `npm run dev` | Chạy máy chủ phát triển |
+| `npm run build` / `npm start` | Build và chạy bản production |
+| `npm run typecheck` | Kiểm tra TypeScript |
+| `npm test` | Chạy unit test (Vitest) |
+| `npm run e2e` | Chạy E2E test (Playwright) |
+| `npm run db:push` | Đồng bộ schema Prisma vào SQLite |
+| `npm run db:seed` | Nạp dữ liệu từ `seed-data.json` |
+| `npm run db:reset` | Xoá sạch rồi nạp lại dữ liệu |
+| `npm run backup` | Xuất toàn bộ dữ liệu ra file JSON trong `backups/` |
+
+## Cấu trúc
+
+```
+app/                 Giao diện (Next.js App Router)
+  (main)/            Các trang cần đăng nhập
+  login/  share/     Đăng nhập và link chia sẻ chỉ xem
+components/          Component giao diện
+lib/
+  finance/           Toàn bộ công thức tính tiền (TypeScript thuần, không dính UI)
+  parse/             Bộ đọc "Nhập nhanh" và các định dạng tiền tiếng Việt
+  actions/           Server Action: mọi thao tác ghi dữ liệu
+prisma/              Schema và script nạp dữ liệu
+tests/unit/          Unit test cho lib/finance và lib/parse
+```
+
+Nguyên tắc: **mọi con số hiển thị đều đi ra từ `lib/finance/`**. Màn hình không
+tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và sửa test tương ứng.
+
+## Tiến độ theo lộ trình (mục 10 của REQUIREMENTS.md)
+
+- [x] Bước 1 — Khởi tạo, design token, layout, dark mode
+- [x] Bước 2 — Schema Prisma, seed, `lib/finance` + unit test
+- [x] Bước 3 — Sổ chi + Nhập nhanh
+- [x] Bước 4 — Dashboard
+- [x] Bước 5 — Hạng mục, Hợp đồng, Công nợ
+- [ ] Bước 6 — Kế hoạch mua
+- [ ] Bước 7 — Import/Export, PDF, PWA, link chia sẻ, backup
+- [ ] Bước 8 — E2E, accessibility, empty state, hiệu năng

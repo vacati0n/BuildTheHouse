@@ -7,6 +7,12 @@ import { TopBar } from "@/components/nav/topbar";
 import { ReadOnlyProvider } from "@/components/read-only";
 import { QuickAddFab } from "@/components/expenses/quick-add-fab";
 
+/**
+ * Mục 7: không cache số tổng — mọi trang tính lại từ DB ở mỗi request,
+ * nên con số trên màn hình luôn là số đúng tại thời điểm xem.
+ */
+export const dynamic = "force-dynamic";
+
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) redirect("/login");

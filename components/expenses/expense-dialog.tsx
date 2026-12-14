@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAction } from "@/components/use-action";
 import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
@@ -35,9 +35,7 @@ export function ExpenseDialog({
   refData: RefData;
   onClose: () => void;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const { pending, error, setError, run } = useAction();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
 
   const [form, setForm] = useState({
@@ -74,42 +72,25 @@ export function ExpenseDialog({
       setError("Chọn hạng mục trước đã.");
       return;
     }
-    startTransition(async () => {
-      const payload = {
-        id: row?.id,
-        itemId: form.itemId!,
-        vendorId: form.vendorId,
-        description: form.description,
-        amount: form.amount === null ? null : Number(form.amount),
-        date: form.date || null,
-        status: form.status,
-        isDeposit: form.isDeposit,
-        isEstimate: form.isEstimate,
-        kind: form.kind,
-        note: form.note || null,
-      };
-      const res = row ? await updateExpense(payload) : await createExpense(payload);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      router.refresh();
-      onClose();
-    });
+    const payload = {
+      id: row?.id,
+      itemId: form.itemId,
+      vendorId: form.vendorId,
+      description: form.description,
+      amount: form.amount === null ? null : Number(form.amount),
+      date: form.date || null,
+      status: form.status,
+      isDeposit: form.isDeposit,
+      isEstimate: form.isEstimate,
+      kind: form.kind,
+      note: form.note || null,
+    };
+    void run(() => (row ? updateExpense(payload) : createExpense(payload)), () => onClose());
   }
 
   function remove() {
     if (!row) return;
-    setError(null);
-    startTransition(async () => {
-      const res = await deleteExpense(row.id);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      router.refresh();
-      onClose();
-    });
+    void run(() => deleteExpense(row.id), () => onClose());
   }
 
   return (
