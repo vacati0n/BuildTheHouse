@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import { THEME_SCRIPT } from "@/components/nav/theme-toggle";
+import { PwaRegister } from "@/components/pwa-register";
 import "./globals.css";
 
 const beVietnam = Be_Vietnam_Pro({
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
   description: "Theo dõi chi phí, công nợ, hợp đồng và kế hoạch mua khi xây nhà.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Xây nhà", statusBarStyle: "default" },
+  icons: { icon: "/icon.svg", apple: "/icon.svg" },
   formatDetection: { telephone: false },
 };
 
@@ -34,7 +36,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <PwaRegister />
+      </body>
     </html>
   );
 }

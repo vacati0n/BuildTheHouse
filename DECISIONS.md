@@ -184,3 +184,70 @@ bàn phím).
 Mỗi lần thả, cả đợt được đánh số lại 10, 20, 30… trong một transaction. Cách này
 đơn giản và không bao giờ đụng số, đổi lại mỗi lần kéo ghi lại vài chục dòng —
 chấp nhận được với quy mô vài chục món.
+
+## Bước 7 — Báo cáo, dữ liệu, PWA
+
+### Làm mới màn hình: `revalidatePath` theo từng đường dẫn
+Đây là chỗ đã sai hai lần, nên ghi lại cho rõ.
+
+- `revalidatePath("/", "layout")` trả về cây RSC gốc `/`, nên sau mỗi thao tác
+  ghi trình duyệt nhảy về trang Tổng quan. **Không dùng.**
+- Chỉ dựa vào `router.refresh()` ở phía client thì *đa số* trường hợp chạy đúng,
+  nhưng thỉnh thoảng lệnh làm mới bị bỏ qua và màn hình đứng lại với số cũ —
+  đúng điều mục 7 cấm. Lỗi này khó thấy vì nó không xảy ra mọi lần.
+- Cách đang dùng: `revalidateAll()` gọi `revalidatePath(path)` cho **từng** trang.
+  Phản hồi của Server Action khi đó mang theo cây mới của đúng trang người dùng
+  đang mở, không điều hướng đi đâu. `router.refresh()` giữ lại làm lớp dự phòng.
+
+### Service worker không cache trang và API
+Chỉ cache tài nguyên tĩnh có vân tay. Mất mạng thì hiện trang `offline.html`
+chứ không hiện số cũ: một con số sai nằm trong cache nguy hiểm hơn là không mở
+được trang (mục 7). Service worker cũng chỉ đăng ký ở bản production, vì ở chế
+độ phát triển nó giữ lại bundle cũ và làm rối việc sửa code.
+
+### PDF bằng hộp thoại in của trình duyệt, không dùng thư viện PDF
+Trang `/reports/print` là HTML có stylesheet in sẵn. Thư viện PDF sẽ kéo thêm
+vài MB và phải nhúng font tiếng Việt riêng, đổi lại chẳng đẹp hơn bản in của
+trình duyệt. "Lưu thành PDF" nằm ngay trong hộp thoại in.
+
+### Nhập Excel: dò cột theo nghĩa, luôn xem trước
+Tên tab và tên cột được dò bằng `fold()` (bỏ dấu, không phân biệt hoa thường) và
+so khớp một phần, vì file thật hay có thêm dòng tiêu đề, cột trống hay viết tắt
+khác nhau. Dòng tổng cộng ("Tổng đã trả", "Cộng ĐỢT 1"…) bị bỏ qua — đọc nhầm
+chúng thành khoản chi sẽ làm tổng gấp đôi, và chính file do app xuất ra cũng có
+những dòng ấy.
+
+Nhập chỉ **thêm và cập nhật**, không xoá gì, và dòng có lỗi thì bỏ qua chứ không
+chặn cả file. Nhập nhầm vẫn còn dữ liệu cũ để đối chiếu.
+
+### "Khoản lớn / chi lẻ" trong tab Tổng quan được định nghĩa lại
+File Excel cũ tách theo tab: những gì gõ ở tab trả trực tiếp là "khoản lớn", còn
+lại là "chi lẻ" — một thói quen ghi chép, không suy ra được từ dữ liệu (71tr trả
+thầu gỗ nằm ở nhóm "lớn" còn 46tr trả thầu gỗ công nghiệp lại nằm ở nhóm "lẻ").
+Bản xuất dùng một cách tách có quy tắc rõ ràng: khoản nào gắn vào mốc, phát sinh
+hoặc vào hạng mục có hợp đồng thì là "trả theo hợp đồng", còn lại là "chi lẻ
+khác". Nhãn trong file ghi đúng như vậy để không ai nhầm với cách tách cũ.
+
+### `lib/excel/*` và `lib/backup-core.ts` KHÔNG import `server-only`
+Chúng là hàm thuần: nhận dữ liệu, trả dữ liệu, không đụng session hay database.
+Nhờ vậy unit test và script dòng lệnh dùng lại được. Việc kiểm tra quyền nằm ở
+route và ở Server Action gọi chúng.
+
+### Link chia sẻ là Route Handler, không phải page
+Next.js chỉ cho đặt cookie trong Route Handler hoặc Server Action. Viết
+`/share/[token]` thành page thì lúc chạy đổ lỗi 500 "Cookies can only be
+modified in a Server Action or Route Handler" — typecheck không bắt được.
+
+### Người xem qua link chia sẻ vẫn vào được trang đăng nhập
+Trước đó `/login` chuyển hướng mọi phiên đã đăng nhập về `/`, nên người xem bị
+kẹt trong chế độ chỉ xem, không có đường đăng nhập làm chủ nhà. Giờ chỉ chủ nhà
+mới bị chuyển hướng, và trang đăng nhập có thêm nút thoát link chia sẻ.
+
+### Trang chỉ dành cho chủ nhà thì nói rõ lý do, không ném lỗi
+`/settings` gọi `getSession()` rồi hiện một thẻ giải thích, thay vì
+`requireOwner()` ném lỗi và cho ra trang 500.
+
+### Test `seed-db` tự dựng database riêng
+Trước đó nó đọc thẳng `dev.db`, nên mỗi lần thử tay trên trình duyệt lại làm
+test đỏ — mà test đỏ vì dữ liệu thử nghiệm thì chẳng nói lên điều gì. Giờ nó tạo
+một file SQLite tạm, chạy `prisma db push` + seed vào đó rồi xoá đi.

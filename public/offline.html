@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mất mạng — Quản lý chi phí xây nhà</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #fafaf8;
+        color: #1c1b19;
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .box {
+        max-width: 420px;
+        text-align: center;
+        background: #fff;
+        border: 1px solid #e8e6e1;
+        border-radius: 14px;
+        padding: 32px 24px;
+      }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      p { margin: 0 0 16px; color: #7a766f; font-size: 14px; }
+      button {
+        font: inherit;
+        font-weight: 500;
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: #2f5d50;
+        color: #fff;
+        cursor: pointer;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { background: #121211; color: #f2f1ee; }
+        .box { background: #1a1a18; border-color: #2a2926; }
+        p { color: #9c988f; }
+        button { background: #7fb7a4; color: #121211; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <h1>Đang mất mạng</h1>
+      <p>
+        Ứng dụng không hiển thị số cũ, vì số cũ dễ làm bạn quyết định sai. Có mạng trở lại thì
+        bấm thử lại.
+      </p>
+      <button onclick="location.reload()">Thử lại</button>
+    </div>
+  </body>
+</html>

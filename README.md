@@ -48,7 +48,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `npm run db:push` | Đồng bộ schema Prisma vào SQLite |
 | `npm run db:seed` | Nạp dữ liệu từ `seed-data.json` |
 | `npm run db:reset` | Xoá sạch rồi nạp lại dữ liệu |
-| `npm run backup` | Xuất toàn bộ dữ liệu ra file JSON trong `backups/` |
+| `npm run backup` | Xuất toàn bộ dữ liệu ra file JSON trong `backups/` (giữ 30 bản gần nhất) |
 
 ## Cấu trúc
 
@@ -61,12 +61,33 @@ lib/
   finance/           Toàn bộ công thức tính tiền (TypeScript thuần, không dính UI)
   parse/             Bộ đọc "Nhập nhanh" và các định dạng tiền tiếng Việt
   actions/           Server Action: mọi thao tác ghi dữ liệu
+lib/excel/           Xuất và đọc file Excel 4 tab
 prisma/              Schema và script nạp dữ liệu
+public/              Manifest PWA, icon, service worker, trang offline
+scripts/             Script dòng lệnh (sao lưu)
 tests/unit/          Unit test cho lib/finance và lib/parse
 ```
 
 Nguyên tắc: **mọi con số hiển thị đều đi ra từ `lib/finance/`**. Màn hình không
 tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và sửa test tương ứng.
+
+## Sao lưu
+
+`npm run backup` ghi một file JSON vào `backups/` và tự dọn, chỉ giữ 30 bản gần
+nhất. Đặt lịch chạy hằng ngày bằng Task Scheduler (Windows) hoặc cron:
+
+```
+0 22 * * *  cd /duong/dan/du-an && npm run backup
+```
+
+Trong ứng dụng, **Cài đặt → Sao lưu & khôi phục** cho tải bản sao lưu và khôi
+phục lại. Khôi phục **xoá sạch** dữ liệu hiện có rồi ghi lại từ file.
+
+## Chia sẻ chỉ xem
+
+**Cài đặt → Link chia sẻ** tạo một đường dẫn `/share/<token>`. Ai mở link sẽ xem
+được mọi số liệu nhưng không có nút sửa nào, và mọi thao tác ghi đều bị chặn ở
+phía máy chủ. Thu hồi link thì người đang mở mất quyền ngay ở lần tải trang kế tiếp.
 
 ## Tiến độ theo lộ trình (mục 10 của REQUIREMENTS.md)
 
@@ -76,5 +97,5 @@ tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và s
 - [x] Bước 4 — Dashboard
 - [x] Bước 5 — Hạng mục, Hợp đồng, Công nợ
 - [x] Bước 6 — Kế hoạch mua + chống tính trùng
-- [ ] Bước 7 — Import/Export, PDF, PWA, link chia sẻ, backup
+- [x] Bước 7 — Import/Export, PDF, PWA, link chia sẻ, backup
 - [ ] Bước 8 — E2E, accessibility, empty state, hiệu năng

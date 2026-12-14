@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { NAV_ITEMS } from "./nav-items";
 import { ThemeToggle } from "./theme-toggle";
+import { LogoutButton } from "./logout-button";
 
 export function Sidebar({ projectName }: { projectName: string }) {
   const pathname = usePathname();
@@ -77,6 +78,7 @@ export function Sidebar({ projectName }: { projectName: string }) {
         )}
       >
         <ThemeToggle compact={collapsed} />
+        <LogoutButton compact={collapsed} label="Đăng xuất" />
         <button
           onClick={toggle}
           aria-label={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}

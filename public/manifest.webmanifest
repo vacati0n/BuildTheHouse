@@ -1,0 +1,22 @@
+{
+  "name": "Quản lý chi phí xây nhà",
+  "short_name": "Chi phí xây nhà",
+  "description": "Theo dõi chi phí, công nợ và kế hoạch mua khi xây nhà.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAFAF8",
+  "theme_color": "#2F5D50",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nhập nhanh", "url": "/expenses?quick=1" },
+    { "name": "Công nợ", "url": "/debts" },
+    { "name": "Kế hoạch mua", "url": "/plan" }
+  ]
+}

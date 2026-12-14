@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { checkOwnerPassword, getSession, startSession } from "@/lib/auth";
+import { checkOwnerPassword, endSession, getSession, startSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 
@@ -13,12 +13,21 @@ async function login(formData: FormData): Promise<void> {
   redirect("/");
 }
 
+async function logout(): Promise<void> {
+  "use server";
+  await endSession();
+  redirect("/login");
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  if (await getSession()) redirect("/");
+  // Người đang xem qua link chia sẻ vẫn phải vào được đây để đăng nhập làm chủ
+  // nhà, nên chỉ chuyển hướng khi đã là chủ nhà.
+  const session = await getSession();
+  if (session?.role === "owner") redirect("/");
   const { error } = await searchParams;
 
   return (
@@ -54,6 +63,17 @@ export default async function LoginPage({
             Đăng nhập
           </Button>
         </form>
+
+        {session ? (
+          <form action={logout} className="mt-4 border-t border-border pt-4">
+            <p className="text-xs text-muted">
+              Bạn đang xem qua link chia sẻ. Đăng nhập ở trên để sửa dữ liệu, hoặc thoát hẳn.
+            </p>
+            <Button type="submit" variant="ghost" className="mt-2 px-0">
+              Thoát link chia sẻ
+            </Button>
+          </form>
+        ) : null}
       </div>
     </main>
   );
