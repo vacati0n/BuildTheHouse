@@ -1,0 +1,117 @@
+import "server-only";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { prisma } from "./db";
+
+/**
+ * Xác thực tối giản cho 1 chủ sở hữu + link chia sẻ chỉ xem (mục 2, 6.8, 7).
+ * Cookie ký HMAC, HttpOnly, SameSite=Lax.
+ */
+
+export type Role = "owner" | "viewer";
+export interface Session {
+  role: Role;
+  /** token của link chia sẻ, nếu là người xem. */
+  token?: string;
+}
+
+const COOKIE = "qlxn_session";
+const MAX_AGE = 60 * 60 * 24 * 30; // 30 ngày
+
+function secret(): string {
+  const s = process.env.AUTH_SECRET;
+  if (!s || s.length < 16) {
+    throw new Error("Thiếu AUTH_SECRET (ít nhất 16 ký tự) trong .env");
+  }
+  return s;
+}
+
+function sign(payload: string): string {
+  return createHmac("sha256", secret()).update(payload).digest("base64url");
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  if (ba.length !== bb.length) return false;
+  return timingSafeEqual(ba, bb);
+}
+
+function serialize(session: Session): string {
+  const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
+  return `${payload}.${sign(payload)}`;
+}
+
+function deserialize(raw: string | undefined): Session | null {
+  if (!raw) return null;
+  const dot = raw.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const payload = raw.slice(0, dot);
+  const mac = raw.slice(dot + 1);
+  if (!safeEqual(mac, sign(payload))) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Session;
+    return parsed.role === "owner" || parsed.role === "viewer" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getSession(): Promise<Session | null> {
+  const store = await cookies();
+  const session = deserialize(store.get(COOKIE)?.value);
+  if (!session) return null;
+  // Link chia sẻ có thể bị thu hồi bất cứ lúc nào.
+  if (session.role === "viewer") {
+    if (!session.token) return null;
+    const link = await prisma.shareLink.findUnique({ where: { token: session.token } });
+    if (!link || link.revokedAt) return null;
+  }
+  return session;
+}
+
+export async function startSession(session: Session): Promise<void> {
+  const store = await cookies();
+  store.set(COOKIE, serialize(session), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: MAX_AGE,
+  });
+}
+
+export async function endSession(): Promise<void> {
+  const store = await cookies();
+  store.delete(COOKIE);
+}
+
+export function checkOwnerPassword(input: string): boolean {
+  const expected = process.env.OWNER_PASSWORD;
+  if (!expected) throw new Error("Thiếu OWNER_PASSWORD trong .env");
+  return safeEqual(input, expected);
+}
+
+/** Dùng ở layout: chưa đăng nhập thì về trang đăng nhập. */
+export async function requireSession(): Promise<Session> {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  return session;
+}
+
+/** Mọi Server Action ghi dữ liệu phải gọi hàm này trước. */
+export async function requireOwner(): Promise<void> {
+  const session = await getSession();
+  if (session?.role !== "owner") {
+    throw new Error("Link chia sẻ chỉ xem — không sửa được dữ liệu.");
+  }
+}
+
+export async function isReadOnly(): Promise<boolean> {
+  return (await getSession())?.role !== "owner";
+}
+
+export function newShareToken(): string {
+  return randomBytes(24).toString("base64url");
+}

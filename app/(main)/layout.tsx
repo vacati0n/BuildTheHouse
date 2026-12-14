@@ -1,0 +1,38 @@
+import { prisma } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { Sidebar } from "@/components/nav/sidebar";
+import { TabBar } from "@/components/nav/tabbar";
+import { TopBar } from "@/components/nav/topbar";
+import { ReadOnlyProvider } from "@/components/read-only";
+import { QuickAddFab } from "@/components/expenses/quick-add-fab";
+
+export default async function MainLayout({ children }: { children: React.ReactNode }) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const project = await prisma.project.findFirst({ select: { name: true } });
+  const name = project?.name ?? "Dự án";
+  const readOnly = session.role !== "owner";
+
+  return (
+    <ReadOnlyProvider value={readOnly}>
+      <div className="flex min-h-dvh">
+        <Sidebar projectName={name} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar projectName={name} readOnly={readOnly} />
+          {readOnly ? (
+            <p className="no-print border-b border-border bg-surface-2 px-4 py-1.5 text-center text-xs text-muted max-md:hidden">
+              Bạn đang xem qua link chia sẻ — chỉ xem, không sửa được dữ liệu.
+            </p>
+          ) : null}
+          <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
+            {children}
+          </main>
+        </div>
+        <TabBar />
+        {readOnly ? null : <QuickAddFab />}
+      </div>
+    </ReadOnlyProvider>
+  );
+}
