@@ -42,6 +42,7 @@ export default async function ExpensesPage({
     const milestone = e.milestoneId ? idx.milestoneById.get(e.milestoneId) : undefined;
     const variation = e.variationId ? idx.variationById.get(e.variationId) : undefined;
     const allocated = e.allocations.length > 0;
+    const planLine = e.planLineId ? idx.planLineById.get(e.planLineId) : undefined;
     return {
       id: e.id,
       date: e.date ? e.date.toISOString().slice(0, 10) : null,
@@ -58,6 +59,8 @@ export default async function ExpensesPage({
       groupCode: group?.code ?? "?",
       vendorId: e.vendorId,
       vendorName: e.vendorId ? (idx.vendorById.get(e.vendorId)?.name ?? null) : null,
+      planLineId: e.planLineId,
+      planLineName: planLine?.name ?? null,
       linkedLabel: allocated
         ? "Phân bổ nhiều đích"
         : milestone

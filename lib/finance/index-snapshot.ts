@@ -4,6 +4,7 @@ import type {
   FinGroup,
   FinItem,
   FinMilestone,
+  FinPlanLine,
   FinVariation,
   FinVendor,
   Snapshot,
@@ -21,6 +22,8 @@ export interface FinIndex {
   contractById: Map<string, FinContract>;
   milestoneById: Map<string, FinMilestone>;
   variationById: Map<string, FinVariation>;
+  expenseById: Map<string, FinExpense>;
+  planLineById: Map<string, FinPlanLine>;
   itemsByGroup: Map<string, FinItem[]>;
   expensesByItem: Map<string, FinExpense[]>;
   expensesByVendor: Map<string, FinExpense[]>;
@@ -57,7 +60,10 @@ export function buildIndex(snap: Snapshot): FinIndex {
   const expensesByItem = new Map<string, FinExpense[]>();
   const expensesByVendor = new Map<string, FinExpense[]>();
   const expensesByPlanLine = new Map<string, FinExpense[]>();
+  const expenseById = new Map<string, FinExpense>();
+  const planLineById = new Map(snap.planLines.map((l) => [l.id, l]));
   for (const e of snap.expenses) {
+    expenseById.set(e.id, e);
     push(expensesByItem, e.itemId, e);
     if (e.vendorId) push(expensesByVendor, e.vendorId, e);
     if (e.planLineId) push(expensesByPlanLine, e.planLineId, e);
@@ -112,6 +118,8 @@ export function buildIndex(snap: Snapshot): FinIndex {
     contractById,
     milestoneById,
     variationById,
+    expenseById,
+    planLineById,
     itemsByGroup,
     expensesByItem,
     expensesByVendor,

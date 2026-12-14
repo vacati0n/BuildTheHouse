@@ -219,7 +219,7 @@ export async function moveExpenseToItem(id: string, itemId: string): Promise<Act
 /** Lưu cả đợt nhập nhanh trong 1 giao dịch. */
 export async function createExpensesBatch(
   rows: ExpenseInputShape[],
-): Promise<ActionResult<{ count: number; total: string }>> {
+): Promise<ActionResult<{ count: number; total: string; ids: string[] }>> {
   try {
     await requireOwner();
     if (rows.length === 0) throw new Error("Chưa có dòng nào để lưu");
@@ -260,7 +260,10 @@ export async function createExpensesBatch(
     }
 
     revalidateAll();
-    return { ok: true, data: { count: created.length, total: total.toString() } };
+    return {
+      ok: true,
+      data: { count: created.length, total: total.toString(), ids: created.map((c) => c.id) },
+    };
   } catch (e) {
     return fail(e);
   }

@@ -15,6 +15,8 @@ export interface ExpenseRow {
   groupCode: string;
   vendorId: string | null;
   vendorName: string | null;
+  planLineId: string | null;
+  planLineName: string | null;
   linkedLabel: string | null;
   attachmentCount: number;
 }

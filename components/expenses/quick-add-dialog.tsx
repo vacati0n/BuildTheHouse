@@ -6,6 +6,7 @@ import { makeGuesser, parseQuickAdd, type ParsedLine } from "@/lib/parse/quick-a
 import { parseMoneyInput } from "@/lib/parse/money";
 import { formatVnd } from "@/lib/format";
 import { createExpensesBatch } from "@/lib/actions/expenses";
+import { PlanMatchPanel } from "@/components/plan/plan-match-panel";
 import type { RefData } from "@/lib/dto";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,7 @@ export function QuickAddDialog({
   const { pending, error, setError, run } = useAction();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [savedIds, setSavedIds] = useState<string[] | null>(null);
 
   const guess = useMemo(
     () => (refData ? makeGuesser(refData.rules, refData.items) : undefined),
@@ -70,7 +72,12 @@ export function QuickAddDialog({
       vendorId: r.vendorId,
       date: new Date().toISOString().slice(0, 10),
     }));
-    void run(() => createExpensesBatch(rowsToSave), () => onClose());
+    void run(
+      () => createExpensesBatch(rowsToSave),
+      // Mục 5.6 — trước khi đóng, hỏi xem khoản vừa nhập có phải món đã nằm
+      // trong Kế hoạch mua không, để không bị tính hai lần.
+      (d) => (d && d.ids.length > 0 ? setSavedIds(d.ids) : onClose()),
+    );
   }
 
   return (
@@ -99,7 +106,9 @@ export function QuickAddDialog({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          {rows === null ? (
+          {savedIds ? (
+            <PlanMatchPanel expenseIds={savedIds} onDone={onClose} />
+          ) : rows === null ? (
             <>
               <Label htmlFor="qa-text">Dán danh sách</Label>
               <Textarea
@@ -149,7 +158,7 @@ export function QuickAddDialog({
                 </p>
               ) : null}
             </div>
-            {rows === null ? (
+            {savedIds ? null : rows === null ? (
               <Button variant="primary" onClick={preview} disabled={!text.trim()}>
                 Xem trước
               </Button>

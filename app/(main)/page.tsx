@@ -108,6 +108,10 @@ export default async function DashboardPage() {
         groupCode: "",
         vendorId: e.vendorId,
         vendorName: null,
+        planLineId: e.planLineId,
+        planLineName: e.planLineId
+          ? (idx.planLineById.get(e.planLineId)?.name ?? null)
+          : null,
         linkedLabel: null,
         attachmentCount: 0,
       };

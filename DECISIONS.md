@@ -151,3 +151,36 @@ Mỗi biểu đồ có một `<table class="sr-only-table">` chứa đúng số 
 Thẻ KPI hiện "2,24 tỷ" (`aria-hidden`), kèm `title` và một `sr-only` chứa số
 đầy đủ. Vượt ngân sách hiện chữ "Vượt" bên cạnh màu đỏ — không bao giờ chỉ dùng
 màu để truyền tin.
+
+## Bước 6 — Kế hoạch mua
+
+### Một dòng kế hoạch chỉ được cộng vào dự báo khi còn ở trạng thái TODO
+"Đã mua" và "Hoãn" đều bị loại. Nhờ vậy `planRemainMid` của mục 5.5 luôn là
+"phần còn phải mua", không phải "tổng kế hoạch ban đầu".
+
+### Chống tính trùng bằng liên kết `Expense.planLineId`, không bằng việc xoá dòng
+Khi đánh dấu đã mua, khoản chi được tạo kèm `planLineId` và dòng kế hoạch chuyển
+sang DONE. Dòng vẫn nằm đó để còn so dự tính với giá thật ("đắt hơn dự tính
+2.000.000"). Gỡ liên kết thì dòng tự quay lại TODO và được cộng vào dự báo trở
+lại — xoá dòng sẽ mất luôn phần đối chiếu này.
+
+### Sau khi Nhập nhanh, hệ thống hỏi chứ không tự gắn
+`suggestPlanForExpenses` chỉ gợi ý khi điểm khớp ≥ 2 (trùng hạng mục, hoặc trùng
+ít nhất một từ ≥ 3 ký tự trong tên) và mỗi dòng kế hoạch chỉ được gợi ý một lần
+cho mỗi đợt nhập. Tự động gắn sai sẽ làm dự báo tụt xuống mà người dùng không
+biết vì sao — nguy hiểm hơn là bỏ sót.
+
+### So khớp tên bỏ dấu
+`suggestPlanLines` dùng `fold()` của `lib/text.ts`, nên gõ "den op tran" vẫn ra
+"Đèn ốp trần". Trước đó hàm này chỉ `toLowerCase()`, không khớp được tiếng Việt
+có dấu gõ thiếu.
+
+### Kéo thả có kèm ô chọn đợt
+Kéo thả không dùng được bằng bàn phím và trên màn hình đọc, nên mỗi dòng có thêm
+một `<select>` "Chuyển … sang đợt khác" làm việc y hệt (mục 7 — điều hướng bằng
+bàn phím).
+
+### Thứ tự trong đợt lưu bằng `sortOrder` cách nhau 10
+Mỗi lần thả, cả đợt được đánh số lại 10, 20, 30… trong một transaction. Cách này
+đơn giản và không bao giờ đụng số, đổi lại mỗi lần kéo ghi lại vài chục dòng —
+chấp nhận được với quy mô vài chục món.

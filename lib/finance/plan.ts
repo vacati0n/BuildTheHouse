@@ -1,3 +1,4 @@
+import { fold } from "../text";
 import type { FinIndex } from "./index-snapshot";
 import { roundTo, withContingency } from "./money";
 import { PHASE_LABEL, type FinPlanLine, type PlanPhase } from "./types";
@@ -139,7 +140,7 @@ export function suggestPlanLines(
     for (const w of words) {
       if (w.length < 3) continue;
       if (lineWords.includes(w)) score += 2;
-      else if (line.name.toLowerCase().includes(w)) score += 1;
+      else if (fold(line.name).includes(w)) score += 1;
     }
     if (score > 0) out.push({ line, score });
   }
@@ -147,9 +148,9 @@ export function suggestPlanLines(
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
+/** Bỏ dấu trước khi tách từ, để "den op tran" vẫn khớp "Đèn ốp trần". */
 function tokenize(s: string): string[] {
-  return s
-    .toLowerCase()
+  return fold(s)
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean);

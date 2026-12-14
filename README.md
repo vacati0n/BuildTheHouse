@@ -75,6 +75,6 @@ tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và s
 - [x] Bước 3 — Sổ chi + Nhập nhanh
 - [x] Bước 4 — Dashboard
 - [x] Bước 5 — Hạng mục, Hợp đồng, Công nợ
-- [ ] Bước 6 — Kế hoạch mua
+- [x] Bước 6 — Kế hoạch mua + chống tính trùng
 - [ ] Bước 7 — Import/Export, PDF, PWA, link chia sẻ, backup
 - [ ] Bước 8 — E2E, accessibility, empty state, hiệu năng

@@ -9,6 +9,7 @@ import { ItemPicker } from "./item-picker";
 import { parseMoneyInput } from "@/lib/parse/money";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import { deleteExpense, updateExpense, createExpense } from "@/lib/actions/expenses";
+import { unlinkExpenseFromPlanLine } from "@/lib/actions/plan";
 import type { ExpenseRow } from "./types";
 import type { RefData } from "@/lib/dto";
 
@@ -227,6 +228,26 @@ export function ExpenseDialog({
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
         </div>
+
+        {row?.planLineId ? (
+          <div className="rounded-xl border border-border p-3 text-xs">
+            <p className="text-muted">
+              Khoản này gắn với món “{row.planLineName ?? "trong kế hoạch mua"}” nên món đó
+              không còn được cộng vào dự báo Kế hoạch mua.
+            </p>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-2"
+              disabled={pending}
+              onClick={() =>
+                void run(() => unlinkExpenseFromPlanLine(row.id), () => onClose())
+              }
+            >
+              Gỡ liên kết — tính lại vào dự báo
+            </Button>
+          </div>
+        ) : null}
 
         {error ? (
           <p role="alert" className="text-xs text-danger">
