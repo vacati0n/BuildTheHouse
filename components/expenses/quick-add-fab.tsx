@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { QuickAddDialog } from "./quick-add-dialog";
 import type { RefData } from "@/lib/dto";
@@ -8,7 +9,15 @@ import type { RefData } from "@/lib/dto";
  * Nút "+" nổi cố định — mục 7: nhập 1 khoản ≤ 3 lần chạm sau khi mở app.
  * Dữ liệu tham chiếu chỉ tải khi mở lần đầu để trang nhẹ.
  */
+
+/**
+ * Trang nào tự nó đã là một cách thêm khoản chi thì ẩn nút nổi đi — ở /chat nó
+ * vừa thừa vừa che mất ô gửi tin nhắn trên màn hình hẹp. Phím tắt N vẫn chạy.
+ */
+const HIDE_FAB_ON = ["/chat"];
+
 export function QuickAddFab() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [refData, setRefData] = useState<RefData | null>(null);
 
@@ -41,15 +50,19 @@ export function QuickAddFab() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  const hideFab = HIDE_FAB_ON.includes(pathname);
+
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        aria-label="Thêm khoản chi (phím tắt N)"
-        className="no-print fixed bottom-[76px] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-accent text-2xl text-accent-ink shadow-lg transition-transform duration-150 hover:scale-105 active:scale-95 md:bottom-8 md:right-8"
-      >
-        <span aria-hidden="true">+</span>
-      </button>
+      {hideFab ? null : (
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Thêm khoản chi (phím tắt N)"
+          className="no-print fixed bottom-[76px] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-accent text-2xl text-accent-ink shadow-lg transition-transform duration-150 hover:scale-105 active:scale-95 md:bottom-8 md:right-8"
+        >
+          <span aria-hidden="true">+</span>
+        </button>
+      )}
       {open ? (
         <QuickAddDialog refData={refData} onClose={() => setOpen(false)} />
       ) : null}

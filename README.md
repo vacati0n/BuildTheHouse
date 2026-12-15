@@ -89,6 +89,16 @@ dự án trống (trạng thái rỗng). Cả hai dùng database riêng, không 
 
 Lần đầu cần tải trình duyệt: `npx playwright install chromium`.
 
+**Tắt `npm run dev` trước khi chạy `npm run e2e`.** Cả hai cùng ghi vào thư mục
+`.next`, chạy song song thì bản dev bị lẫn với bản build và trang đổ lỗi 500
+kiểu `Cannot read properties of undefined (reading 'call')`. Gặp lỗi đó thì:
+
+```powershell
+Remove-Item -Recurse -Force .next
+```
+
+rồi chạy lại `npm run dev`.
+
 ## Trợ lý ghi chi (/chat)
 
 Nhắn cho bot bạn vừa chi gì, nó đọc ra thẻ xác nhận, bạn sửa rồi bấm **Lưu** thì
