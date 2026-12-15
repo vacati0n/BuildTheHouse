@@ -45,6 +45,24 @@ docker compose -f infra\docker-compose.yml up -d
 bash infra/keycloak/setup-dev-secrets.sh
 ```
 
+Rồi đặt máy chủ gửi email và bật hai luồng đăng ký / quên mật khẩu:
+
+```powershell
+bash infra/keycloak/setup-smtp.sh
+bash infra/keycloak/setup-login-flows.sh
+```
+
+Hai script này cũng là cách đổi cấu hình **sau** khi Keycloak đã chạy: file
+realm chỉ được nhập một lần, lúc container sinh ra, nên sửa
+`infra/keycloak/realm-xaynha-dev.json` rồi `docker compose up -d` sẽ không có
+tác dụng gì với máy đang chạy. Mật khẩu SMTP chỉ đi vào Keycloak qua
+`setup-smtp.sh`, không bao giờ nằm trong file realm — lý do ở
+[DECISIONS.md](DECISIONS.md) của gốc dự án.
+
+Thư gửi ra Mailpit (hộp thư giả, không thư nào ra Internet): đọc ở
+**http://localhost:8025**. Đổi sang SMTP thật là sửa `SMTP_*` trong
+`infra/.env` rồi chạy lại `setup-smtp.sh`.
+
 Chạy ba service:
 
 ```powershell
@@ -154,6 +172,14 @@ Cấu hình trong `infra/` là **cho máy lập trình**. Phải đổi những 
    service tự chạy migration lúc khởi động, và điều đó chỉ đúng trên máy lập
    trình: hai bản chạy song song sẽ đánh nhau trên cùng một lược đồ.
 6. **Tài khoản thử** `chunha` và `khach` không được mang lên.
+7. **SMTP thật** thay cho Mailpit. Mailpit là hộp thư giả: nó **nhận hết và
+   không gửi đi đâu cả**, nên để nguyên trên môi trường thật thì thư xác minh
+   email và thư đặt lại mật khẩu không bao giờ tới tay ai — mà không có lỗi
+   nào báo. Bỏ service `mailpit` khỏi compose, sửa `SMTP_*` sang máy chủ thật
+   (`SMTP_STARTTLS=true` cổng 587, hoặc `SMTP_SSL=true` cổng 465) rồi chạy lại
+   `bash infra/keycloak/setup-smtp.sh`. `SMTP_PASSWORD` lấy từ kho bí mật như
+   mục 4 — nó không bao giờ nằm trong file realm. Đổi cả `SMTP_FROM` sang một
+   địa chỉ có thật trên tên miền của mình, không thì nhà cung cấp chặn vì SPF.
 
 ## Cây thư mục
 

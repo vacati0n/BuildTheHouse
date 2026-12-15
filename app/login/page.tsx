@@ -12,7 +12,14 @@ const KC_ERRORS: Record<string, string> = {
   tuchoi: "Keycloak từ chối lần đăng nhập này.",
   state: "Phiên đăng nhập không khớp — hãy thử lại từ đầu.",
   token: "Không lấy được token từ Keycloak. Máy chủ Keycloak có đang chạy không?",
-  vaitro: "Tài khoản này không có quyền vào sổ chi của dự án.",
+  // Người vừa đăng ký xong sẽ gặp đúng dòng này. Phải nói rõ là tài khoản đã
+  // tạo được rồi, chỉ còn chờ cấp quyền — nếu không họ tưởng đăng ký hỏng và
+  // đăng ký lại lần nữa.
+  vaitro:
+    "Tài khoản đã tạo xong, nhưng chưa được cấp quyền vào sổ chi của dự án. " +
+    "Nhắn cho chủ nhà để được cấp quyền: chủ nhà vào Keycloak (http://localhost:8080) " +
+    "→ realm xaynha → Users → chọn tài khoản của bạn → Role mapping → gán vai trò " +
+    "owner (sửa được) hoặc viewer (chỉ xem). Cấp xong thì đăng nhập lại.",
 };
 
 async function login(formData: FormData): Promise<void> {
@@ -65,12 +72,25 @@ export default async function LoginPage({
         ) : null}
 
         {viaKeycloak ? (
-          <a
-            href="/login/keycloak"
-            className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink transition-opacity hover:opacity-90"
-          >
-            Đăng nhập bằng Keycloak
-          </a>
+          <>
+            <a
+              href="/login/keycloak"
+              className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink transition-opacity hover:opacity-90"
+            >
+              Đăng nhập bằng Keycloak
+            </a>
+            {/* Quên mật khẩu không cần link riêng: trang đăng nhập của Keycloak
+                đã có sẵn "Quên mật khẩu?" khi realm bật resetPasswordAllowed. */}
+            <p className="mt-4 text-center text-sm text-muted">
+              Chưa có tài khoản?{" "}
+              <a href="/login/dang-ky" className="font-medium text-ink underline">
+                Đăng ký tài khoản
+              </a>
+            </p>
+            <p className="mt-1 text-center text-xs text-muted">
+              Đăng ký xong phải chờ chủ nhà cấp quyền mới vào xem được.
+            </p>
+          </>
         ) : (
           <form action={login} className="mt-6">
             <Label htmlFor="password">Mật khẩu</Label>

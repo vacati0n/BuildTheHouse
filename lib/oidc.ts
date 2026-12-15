@@ -79,15 +79,19 @@ function endpoints(cfg: KeycloakConfig) {
   const base = `${cfg.issuer}/protocol/openid-connect`;
   return {
     authorize: `${base}/auth`,
+    // Cùng một luồng authorization code, chỉ khác chỗ Keycloak mở ra trước:
+    // form đăng ký thay vì form đăng nhập. Đăng ký xong Keycloak tự đưa người
+    // dùng tiếp tục đúng luồng ấy và quay về redirect_uri như thường.
+    register: `${base}/registrations`,
     token: `${base}/token`,
     logout: `${base}/logout`,
   };
 }
 
-export function buildAuthUrl(args: { state: string; verifier: string }): string {
+function authorizeUrl(endpoint: string, args: { state: string; verifier: string }): string {
   const cfg = keycloakConfig();
   if (!cfg) throw new Error("Chưa cấu hình Keycloak");
-  const url = new URL(endpoints(cfg).authorize);
+  const url = new URL(endpoint);
   url.searchParams.set("client_id", cfg.clientId);
   url.searchParams.set("redirect_uri", redirectUri());
   url.searchParams.set("response_type", "code");
@@ -96,6 +100,25 @@ export function buildAuthUrl(args: { state: string; verifier: string }): string 
   url.searchParams.set("code_challenge", challengeOf(args.verifier));
   url.searchParams.set("code_challenge_method", "S256");
   return url.toString();
+}
+
+export function buildAuthUrl(args: { state: string; verifier: string }): string {
+  const cfg = keycloakConfig();
+  if (!cfg) throw new Error("Chưa cấu hình Keycloak");
+  return authorizeUrl(endpoints(cfg).authorize, args);
+}
+
+/**
+ * Trang tự đăng ký của Keycloak.
+ *
+ * Giống hệt `buildAuthUrl` trừ đường dẫn cuối. App không tự dựng form nhập mật
+ * khẩu: chính sách mật khẩu, xác thực email và chống dò đều nằm ở realm, làm
+ * lại một bản thứ hai ở đây chỉ tạo ra chỗ để sai.
+ */
+export function buildRegisterUrl(args: { state: string; verifier: string }): string {
+  const cfg = keycloakConfig();
+  if (!cfg) throw new Error("Chưa cấu hình Keycloak");
+  return authorizeUrl(endpoints(cfg).register, args);
 }
 
 export function buildLogoutUrl(idToken: string): string {

@@ -186,6 +186,70 @@ cookie chỉ giữ một id trỏ tới đó. Lý do ở [DECISIONS.md](DECISION
 
 Dựng Keycloak và backend: xem [backend/README.md](backend/README.md).
 
+### Tự đăng ký — ai cũng tạo được, nhưng phải chờ duyệt
+
+Ở chế độ Keycloak, trang đăng nhập có thêm link **Đăng ký tài khoản**
+(`/login/dang-ky`). Nó đẩy sang đúng trang đăng ký của Keycloak — app không tự
+dựng form nhập mật khẩu nào.
+
+Luồng của Keycloak 26.8 đi theo thứ tự này, và nó **không** hỏi mật khẩu ở
+bước đầu:
+
+1. Điền tên đăng nhập, email, họ tên → bấm Đăng ký. Tài khoản được tạo ngay,
+   nhưng chưa có mật khẩu và chưa dùng được.
+2. Keycloak gửi thư "Verify email". Bấm link trong thư.
+3. Lúc này Keycloak mới hỏi mật khẩu mới.
+4. Quay về app → **vẫn chưa vào được**: tài khoản mới chưa có vai trò nào, mà
+   app chỉ cho vào khi có `owner` hoặc `viewer`. Màn hình nói rõ là đã đăng ký
+   xong và đang chờ chủ nhà cấp quyền.
+
+Chủ nhà cấp quyền ở Keycloak: `http://localhost:8080` → realm `xaynha` →
+**Users** → chọn tài khoản → **Role mapping** → gán `owner` hoặc `viewer`.
+Cấp xong thì người kia đăng nhập lại là vào được.
+
+**Quên mật khẩu** không có link riêng trong app: realm bật `resetPasswordAllowed`
+nên chính trang đăng nhập của Keycloak đã có sẵn "Forgot Password?".
+
+### Email: Mailpit trên máy, SMTP thật khi lên thật
+
+Cả hai luồng trên đều cần gửi email. Mặc định thư đi vào **Mailpit** — hộp thư
+giả chạy cùng `docker compose`, không thư nào ra Internet thật:
+
+```powershell
+cd backend/infra
+docker compose up -d mailpit
+```
+
+Đọc thư ở **http://localhost:8025**.
+
+Cấu hình SMTP của realm **không** nằm trong file realm (file đó có trong git,
+nên không được chứa mật khẩu). Nó được đặt bằng script, đọc các biến `SMTP_*`
+trong `backend/infra/.env`:
+
+```powershell
+cd backend
+bash infra/keycloak/setup-smtp.sh
+```
+
+Đổi sang SMTP thật: sửa `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+`SMTP_STARTTLS`, `SMTP_SSL` trong `backend/infra/.env` rồi chạy lại đúng script
+đó. `SMTP_USER` để trống thì script không bật xác thực (Mailpit không cần).
+Chạy bao nhiêu lần cũng ra một kết quả.
+
+`SMTP_HOST=mailpit` là **tên service trong mạng Docker**, không phải
+`localhost`: Keycloak gọi từ bên trong container, `localhost` ở đó là chính nó.
+
+Bật/tắt hai luồng đăng ký và quên mật khẩu trong realm:
+
+```powershell
+cd backend
+bash infra/keycloak/setup-login-flows.sh
+```
+
+Hai script này tồn tại vì file realm **chỉ được nhập một lần**, lúc container
+Keycloak sinh ra. Máy nào đã chạy Keycloak từ trước thì sửa
+`realm-xaynha-dev.json` rồi `docker compose up -d` sẽ không có tác dụng gì.
+
 ## Chia sẻ chỉ xem
 
 **Cài đặt → Link chia sẻ** tạo một đường dẫn `/share/<token>`. Ai mở link sẽ xem

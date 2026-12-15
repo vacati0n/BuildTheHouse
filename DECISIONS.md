@@ -469,6 +469,66 @@ sửa chữ ký đều bị trả 401 (có bài kiểm trong `backend/scripts-sm
 Kiểm thêm một lần ở web cần tải JWKS và xoay khoá, mà không chặn thêm được gì:
 web không ra quyết định nào dựa trên token ngoài việc hiển thị tên.
 
+### Đăng ký và quên mật khẩu để Keycloak lo, app không dựng trang riêng
+
+App chỉ có hai đường dẫn mới — `/login/dang-ky` và một link trên trang đăng
+nhập — và cả hai chỉ làm một việc: đẩy người dùng sang đúng trang của Keycloak
+(`/protocol/openid-connect/registrations`).
+
+Dựng trang riêng trong app nghĩa là dựng lại, bằng tay, những thứ realm đã có
+và đã được kiểm: chính sách mật khẩu 12 ký tự, chống dò mật khẩu, sinh và kiểm
+hạn token đặt lại mật khẩu, gửi email, chống trùng email. Mỗi cái dựng lại là
+một chỗ để sai, mà sai ở đây thì sai về bảo mật.
+
+Nặng hơn: app sẽ phải giữ quyền quản trị Keycloak để tạo được người dùng. Lúc
+đó một lỗi trong app không còn là lỗi của app nữa mà mở được cả realm — realm
+này còn cấp token cho ba service .NET phía sau.
+
+`buildRegisterUrl()` giống hệt `buildAuthUrl()` trừ đường dẫn cuối, vì đây vẫn
+là **một** luồng authorization code chứ không phải luồng thứ hai. Keycloak mở
+form đăng ký trước, đăng ký xong thì đi tiếp đúng luồng ấy và quay về
+`redirect_uri` như một lần đăng nhập thường.
+
+Hệ quả bắt buộc nhớ: đường đăng ký **phải đặt cùng cặp cookie `state` +
+`verifier`** như đường đăng nhập. Quên là callback từ chối với `kc=state` ngay
+sau khi người ta vừa đăng ký xong — một thông báo chẳng nói gì về nguyên nhân.
+Nên hai đường dùng chung đúng một hàm `startFlow()` trong `lib/oidc-start.ts`,
+không chép đôi.
+
+### Đăng ký tự do, nhưng chưa có vai trò thì chưa vào được
+
+Mở `registrationAllowed` không phải là mở cửa. Tài khoản mới không có vai trò
+nào, mà `mapRealmRoles()` trả `null` cho mọi thứ không phải `owner`/`viewer`,
+nên callback xoá phiên vừa tạo và trả người dùng về trang đăng nhập.
+
+Chỗ này mới là chỗ phải cẩn thận về mặt chữ nghĩa, không phải về mặt code:
+thông báo `vaitro` cũ chỉ nói "tài khoản này không có quyền". Người vừa qua ba
+bước đăng ký + xác minh email đọc câu đó sẽ tưởng đăng ký hỏng và đi đăng ký
+lại. Thông báo mới nói đủ ba điều: tài khoản **đã** tạo xong, đang chờ cấp
+quyền, và chủ nhà cấp ở đâu.
+
+### Mật khẩu SMTP không bao giờ nằm trong file realm
+
+`realm-xaynha-dev.json` có trong git, nên nó không được chứa bí mật nào. Cấu
+hình Mailpit ghi sẵn trong đó được, vì Mailpit không có mật khẩu.
+
+Cách "hiển nhiên" là viết `${env.SMTP_PASSWORD}` trong file realm. **Nó không
+chạy**: Keycloak lấy nguyên chuỗi `${env.SMTP_PASSWORD}` làm giá trị. Lần trước
+đúng cái bẫy này làm Keycloak chết lúc khởi động, vì chuỗi ấy không đạt chính
+sách mật khẩu — và thông báo lỗi không nhắc gì tới biến môi trường.
+
+Nên mọi bí mật được đặt **sau**, qua Admin API: `setup-dev-secrets.sh` cho mật
+khẩu hai tài khoản thử, `setup-smtp.sh` cho SMTP. Đổi sang SMTP thật chỉ là sửa
+`SMTP_*` trong `backend/infra/.env` rồi chạy lại script — không sửa file realm,
+không dựng lại gì.
+
+Có lý do thứ hai, độc lập: **file realm chỉ được nhập một lần**, lúc container
+Keycloak sinh ra. Sửa file rồi `docker compose up -d` thì Keycloak đang chạy
+không đọc lại. Nên mọi thay đổi realm phải làm hai chỗ — ghi vào file (cho máy
+dựng mới) *và* vá sống qua Admin API (cho máy đang chạy). Đó là lý do có
+`setup-login-flows.sh` dù file realm đã ghi sẵn đúng mấy cờ ấy. Cách "ép nhập
+lại" bằng `docker compose down -v` là mất sạch user đã tạo — không bao giờ làm.
+
 ### Kiểm thử: cái gì có, cái gì không
 
 Ba lớp, cố ý xếp theo thứ tự "chạy được ở đâu":

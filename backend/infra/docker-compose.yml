@@ -58,8 +58,13 @@ services:
       # Để token ghi đúng issuer mà cả máy chủ lẫn trình duyệt gọi được.
       KC_HOSTNAME: http://localhost:8080
       KC_HOSTNAME_STRICT: "false"
-      # Realm nhap vao doc ba bien nay qua cu phap ${env.X}, nen khong co mat
-      # khau nao nam trong file realm da commit.
+      # CAN THAN: Keycloak KHONG thay the ${env.X} trong file realm — no lay
+      # nguyen chuoi lam gia tri (mot lan da lam Keycloak chet luc khoi dong vi
+      # "mat khau" ${env.DEV_OWNER_PASSWORD} khong dat chinh sach). Vi vay moi
+      # bi mat deu duoc dat SAU, qua Admin API / kcadm: xem
+      # keycloak/setup-dev-secrets.sh va keycloak/setup-smtp.sh. Ba bien duoi
+      # day giu lai de hai script do chay duoc trong container, chu file realm
+      # da commit khong chua bi mat nao.
       DEV_OWNER_PASSWORD: ${DEV_OWNER_PASSWORD:?thieu DEV_OWNER_PASSWORD trong .env}
       DEV_VIEWER_PASSWORD: ${DEV_VIEWER_PASSWORD:?thieu DEV_VIEWER_PASSWORD trong .env}
       PLANNING_WORKER_SECRET: ${PLANNING_WORKER_SECRET:?thieu PLANNING_WORKER_SECRET trong .env}
@@ -78,6 +83,32 @@ services:
       timeout: 5s
       retries: 30
       start_period: 40s
+
+  # ---------------------------------------------------------------- Mailpit
+  # Hộp thư giả cho máy lập trình: nhận mọi thư Keycloak gửi (xác minh email,
+  # đặt lại mật khẩu) và hiện ở http://localhost:8025 — không thư nào ra
+  # Internet thật. Môi trường thật đổi sang SMTP thật bằng cách sửa các biến
+  # SMTP_* trong .env rồi chạy lại keycloak/setup-smtp.sh; không phải sửa file
+  # realm, và mật khẩu SMTP không bao giờ nằm trong file realm.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: xaynha-mailpit
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "500"
+      # Nhận mọi thông tin đăng nhập SMTP, kể cả khi không mã hoá. Nhờ vậy thử
+      # được cả cấu hình "có SMTP_USER" mà không cần dựng máy chủ thư thật.
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP — Keycloak gọi qua mạng Docker: mailpit:1025
+      - "127.0.0.1:8025:8025"   # giao diện web để đọc thư
+    healthcheck:
+      # Ảnh mailpit không có curl/wget; chính binary có lệnh tự kiểm tra.
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # ---------------------------------------------------------------- RabbitMQ
   rabbitmq:

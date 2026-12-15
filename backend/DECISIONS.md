@@ -43,6 +43,17 @@ và dựng lại được giống hệt.
    Triệu chứng chỉ là mấy dòng WARN "Referenced client scope doesn't exist" lẫn
    giữa nhật ký khởi động. Giờ audience mapper gắn thẳng vào từng client.
 
+Mật khẩu SMTP đi theo đúng luật của lỗi 1: file realm ghi sẵn cấu hình Mailpit
+(không có bí mật nào), còn `setup-smtp.sh` mới là chỗ duy nhất mật khẩu SMTP
+vào được Keycloak.
+
+**Lỗi thứ ba, cùng họ:** realm chỉ được nhập **một lần**, lúc container sinh
+ra. Sửa file realm rồi `docker compose up -d` thì Keycloak đang chạy không đọc
+lại, và không có cảnh báo nào. Nên mỗi thay đổi realm phải làm hai chỗ: ghi vào
+file (cho máy dựng mới) *và* vá sống qua Admin API (cho máy đang chạy) — đó là
+việc của `setup-login-flows.sh` và `setup-smtp.sh`. Đừng bao giờ ép nhập lại
+bằng `docker compose down -v`: mất sạch user đã tạo.
+
 ## Audience: lớp bảo vệ dễ quên nhất
 
 Mặc định Keycloak không đặt tên API vào `aud` của token. Nếu API không kiểm
