@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { mapRealmRoles } from "@/lib/auth";
 import {
   buildAuthUrl,
+  buildRegisterUrl,
   challengeOf,
   keycloakConfig,
   newState,
@@ -162,5 +163,39 @@ describe("địa chỉ chuyển sang Keycloak", () => {
     const verifier = newVerifier();
     const raw = buildAuthUrl({ state: "s", verifier });
     expect(raw).not.toContain(verifier);
+  });
+});
+
+describe("địa chỉ sang trang đăng ký của Keycloak", () => {
+  beforeEach(() => {
+    process.env.KEYCLOAK_ISSUER = "http://localhost:8080/realms/xaynha";
+    process.env.KEYCLOAK_CLIENT_ID = "xaynha-web";
+    process.env.APP_URL = "http://localhost:3000";
+  });
+
+  it("trỏ vào endpoint registrations", () => {
+    const url = new URL(buildRegisterUrl({ state: "s", verifier: newVerifier() }));
+    expect(url.origin + url.pathname).toBe(
+      "http://localhost:8080/realms/xaynha/protocol/openid-connect/registrations",
+    );
+  });
+
+  it("giống hệt địa chỉ đăng nhập, chỉ khác đường dẫn", () => {
+    // Đây mới là bài đáng giá. Đăng ký và đăng nhập cùng quay về một callback,
+    // nên nếu trang đăng ký thiếu PKCE hoặc thiếu state thì callback sẽ từ chối
+    // bằng kc=state — ngay sau khi người ta vừa điền xong form và tạo tài khoản
+    // thành công. Nhìn từ phía họ thì đó là "đăng ký xong rồi bị đá ra".
+    const args = { state: "state-abc", verifier: newVerifier() };
+    const dangNhap = new URL(buildAuthUrl(args));
+    const dangKy = new URL(buildRegisterUrl(args));
+
+    expect(dangKy.pathname).not.toBe(dangNhap.pathname);
+    expect([...dangKy.searchParams].sort()).toEqual([...dangNhap.searchParams].sort());
+    expect(dangKy.searchParams.get("code_challenge_method")).toBe("S256");
+  });
+
+  it("verifier KHÔNG lọt vào địa chỉ gửi qua trình duyệt", () => {
+    const verifier = newVerifier();
+    expect(buildRegisterUrl({ state: "s", verifier })).not.toContain(verifier);
   });
 });

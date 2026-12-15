@@ -579,20 +579,36 @@ chứng minh sau khi đăng xuất thì **không** còn nhớ. Thiếu bài 7 th
 thể xanh vì một lý do hoàn toàn khác — ví dụ trình duyệt vốn chẳng giữ cookie
 nào — và lúc đó nó không còn kiểm cái gì nữa.
 
-### Chưa sửa: phiên mồ côi khi quay vòng SSO
+### Phiên mồ côi khi quay vòng SSO — đã sửa
 
 Kịch bản 7 đo được: đang đăng nhập mà đi lại `/login/keycloak` thì Keycloak trả
-về ngay (nó còn nhớ phiên), `createAuthSession` mở **một dòng mới**, và dòng cũ
-nằm lại trong `AuthSession` cùng refresh token còn sống. Không ai dọn, không ai
-thu hồi.
+về ngay (nó còn nhớ phiên), app mở **một dòng mới** trong `AuthSession`, và dòng
+cũ nằm lại cùng refresh token còn sống. Không ai dọn, không ai thu hồi — vì từ
+lúc cookie trỏ sang dòng mới thì không còn đường nào với tới dòng cũ nữa, kể cả
+`endSession`.
 
-Hiện chưa nguy hiểm: cookie chỉ trỏ tới dòng mới nên không ai dùng được dòng
-cũ qua giao diện. Nhưng đó là một bí mật còn hiệu lực nằm trong database quá
-thời gian cần thiết, và bảng sẽ phình dần. Chỗ sửa là `createAuthSession` hoặc
-`startSession`: dọn phiên cũ của cùng người trước khi mở phiên mới.
+Chưa khai thác được từ bên ngoài: phải đọc được database mới chạm tới. Nhưng đó
+là một chiếc chìa khoá còn dùng được bị bỏ quên trong ngăn kéo, và số dòng chỉ
+tăng chứ không bao giờ giảm. Luồng đặt lại mật khẩu làm nó xảy ra thường xuyên
+hơn hẳn, vì đặt xong người ta thường đăng nhập lại ngay.
 
-Để lại đây chứ không sửa vội, vì nó nằm trong `lib/auth.ts` — vùng đang có
-người sửa cho luồng đăng ký.
+**Chỗ sửa: `startSession` trong `lib/auth.ts`**, không phải `createAuthSession`.
+`startSession` là nơi cookie bị ghi đè, tức đúng cái giây mà dòng cũ trở thành
+không-với-tới-được. Đặt phần dọn ở đó thì mọi đường vào đều được phủ — đăng nhập
+Keycloak, đăng nhập bằng mật khẩu, lẫn mở link chia sẻ — chứ không chỉ riêng
+đường Keycloak.
+
+**Chỉ dọn đúng dòng mà cookie này đang trỏ tới, không dọn mọi phiên cùng tên
+người dùng.** Dọn theo tên người dùng thì thành một-phiên-một-người: chủ nhà mở
+sổ trên máy tính ở nhà sẽ đá luôn cái điện thoại đang dùng ngoài công trường.
+Chỗ rò rỉ là những dòng không ai với tới được, không phải việc có nhiều phiên.
+
+Kịch bản 7 nay khẳng định đúng dòng cũ đã biến mất, chứ không chỉ đếm số dòng —
+đếm thôi thì bài vẫn xanh cả khi dọn nhầm dòng mới và giữ lại dòng cũ.
+
+**Còn lại chưa làm:** phiên của người dùng bỏ đi mà không đăng xuất vẫn nằm lại
+tới khi cookie hết hạn 30 ngày. Những dòng đó vẫn với tới được bằng cookie nên
+không phải mồ côi, nhưng muốn sạch hẳn thì cần một lượt quét theo tuổi.
 
 ### Kiểm thử build ra thư mục riêng
 

@@ -141,6 +141,7 @@ test("6 — state đúng nhưng mã giả thì dừng ở bước đổi token, 
 
 test("7 — chưa đăng xuất thì Keycloak nhớ phiên, không hỏi lại mật khẩu", async ({ page }) => {
   await loginViaKeycloak(page, "owner");
+  const cu = (await phienMoiNhat())!;
 
   // Cặp đôi với kịch bản 8. Không có bài này thì "Keycloak hỏi lại mật khẩu
   // sau khi đăng xuất" có thể đúng vì một lý do hoàn toàn khác — ví dụ trình
@@ -153,10 +154,14 @@ test("7 — chưa đăng xuất thì Keycloak nhớ phiên, không hỏi lại m
   await expect(page.locator("#username")).toHaveCount(0);
   await expect(page.locator('[data-kpi="Đã chi"]')).toBeVisible();
 
-  // Đo được ở đây: vòng này để lại 2 dòng trong AuthSession, không phải 1.
-  // Mỗi lần quay vòng SSO mở một phiên mới, phiên cũ nằm lại cùng refresh
-  // token còn sống mà không ai thu hồi. Chưa sửa — xem DECISIONS.md.
-  expect(await db.authSession.count()).toBe(2);
+  // Vòng SSO này mở một phiên mới. Phiên cũ phải được dọn ngay lúc cookie bị
+  // ghi đè, vì từ giây đó không còn đường nào với tới nó nữa: đăng xuất cũng
+  // không chạm được, mà refresh token trong đó thì vẫn sống.
+  //
+  // Đếm số dòng thôi là chưa đủ — phải chỉ đúng dòng cũ đã biến mất, không thì
+  // bài này vẫn xanh trong trường hợp dọn nhầm phiên mới và giữ lại phiên cũ.
+  expect(await db.authSession.findUnique({ where: { id: cu.id } })).toBeNull();
+  expect(await db.authSession.count()).toBe(1);
 });
 
 test("8 — đăng xuất xoá phiên ở máy chủ và thoát cả phiên bên Keycloak", async ({ page }) => {

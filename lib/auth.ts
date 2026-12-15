@@ -102,6 +102,25 @@ export async function getSession(): Promise<Session | null> {
 
 export async function startSession(session: Session): Promise<void> {
   const store = await cookies();
+
+  // Cookie sắp trỏ sang chỗ khác. Dòng AuthSession mà nó đang trỏ tới sẽ
+  // không còn đường nào với tới được: không ai đọc được nữa, endSession cũng
+  // không chạm tới — mà refresh token nằm trong đó thì vẫn sống nguyên. Đó là
+  // một chiếc chìa khoá còn dùng được bị bỏ quên trong ngăn kéo. Dọn ngay đây.
+  //
+  // Hay gặp nhất khi quay vòng SSO: đang đăng nhập mà đi lại /login/keycloak
+  // thì Keycloak trả về ngay, và app mở thêm một phiên nữa. Luồng đặt lại mật
+  // khẩu làm chuyện này xảy ra thường xuyên hơn hẳn, vì đặt xong người ta
+  // thường đăng nhập lại luôn.
+  //
+  // Chỉ dọn ĐÚNG dòng của cookie này, không dọn mọi phiên cùng tên người dùng:
+  // chủ nhà mở sổ trên máy tính ở nhà không có lý do gì phải đá cái điện thoại
+  // đang dùng ngoài công trường ra ngoài.
+  const truoc = deserialize(store.get(COOKIE)?.value);
+  if (truoc?.sid && truoc.sid !== session.sid) {
+    await prisma.authSession.deleteMany({ where: { id: truoc.sid } });
+  }
+
   store.set(COOKIE, serialize(session), {
     httpOnly: true,
     sameSite: "lax",
