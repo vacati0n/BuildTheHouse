@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { KpiCard, type BreakdownItem } from "./kpi-card";
+import { Segmented } from "@/components/ui/segmented";
+import { Money } from "@/components/ui/money";
 import { formatShort } from "@/lib/format";
-import { cn } from "@/lib/cn";
 
 /**
  * Thẻ "Dự báo khi hoàn thiện" với công tắc chọn mức giá (mục 6.1.1).
@@ -37,44 +38,30 @@ export function ForecastCard({
       breakdown={isMid ? breakdownMid : breakdownSaving}
       breakdownNote="Đã chi + công nợ + còn phải trả theo hợp đồng + kế hoạch mua còn lại (kèm dự phòng)."
       sub={
+        // Luôn có CHỮ "Vượt"/"Dư" đi kèm, không bắt người đọc suy ra từ
+        // màu — người mù màu và bản in đen trắng vẫn phải hiểu đúng.
         gap < 0 ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 font-medium text-danger">
-            Vượt {formatShort(-gap)}
+          <span className="font-medium text-danger">
+            Vượt <Money value={-gap} short state="over" />
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent">
-            Dư {formatShort(gap)}
+          <span className="font-medium text-accent">
+            Dư <Money value={gap} short />
           </span>
         )
       }
       footer={
-        <div
-          role="group"
-          aria-label="Mức giá dự báo"
-          className="inline-flex rounded-lg border border-border p-0.5"
-        >
-          {(
-            [
-              ["mid", "Tầm trung", mid],
-              ["saving", "Tiết kiệm", saving],
-            ] as const
-          ).map(([key, text, amount]) => (
-            <button
-              key={key}
-              onClick={() => setLevel(key)}
-              aria-pressed={level === key}
-              className={cn(
-                "rounded-[6px] px-2.5 py-1 text-xs transition-colors",
-                level === key ? "bg-accent text-accent-ink" : "text-muted hover:text-ink",
-              )}
-            >
-              {text}
-              {/* Không tô màu riêng: thừa hưởng màu chữ của chính nút, vì nút
-                  đang chọn có nền nhấn — tô muted lên đó chỉ còn 1,39:1. */}
-              <span className="num ml-1.5">{formatShort(amount)}</span>
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Mức giá dự báo"
+          value={level}
+          onChange={setLevel}
+          options={[
+            // Không tô màu riêng cho số trong nút: ô đang chọn có nền nhấn,
+            // tô `muted` lên đó chỉ còn 1,39:1.
+            { value: "mid", label: "Tầm trung", trailing: <span className="num">{formatShort(mid)}</span> },
+            { value: "saving", label: "Tiết kiệm", trailing: <span className="num">{formatShort(saving)}</span> },
+          ]}
+        />
       }
     />
   );

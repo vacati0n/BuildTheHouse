@@ -2,46 +2,75 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ---------------------------------------------------------------
-   Design system "Minimal stylist" — mục 8 của REQUIREMENTS.md
-   Yên tĩnh, rõ ràng, sang. Một màu nhấn duy nhất.
-   --------------------------------------------------------------- */
+/* ===================================================================
+   Design system "SỔ CÔNG TRÌNH" — xem DESIGN.md ở thư mục gốc.
+
+   Tinh thần: tờ dự toán của kỹ sư định giá đặt trên mặt bàn công trường.
+   Trang là mặt bàn (--bg), mỗi khối là một tờ giấy (--surface) có viền
+   mảnh, KHÔNG đổ bóng. Thứ bậc dựng bằng nét kẻ, khoảng trắng và kích cỡ.
+   Màu chỉ xuất hiện khi nó mang một nghĩa đã quy ước.
+
+   MỌI cặp chữ/nền dưới đây đã tính tỉ số tương phản WCAG trên đúng cái
+   nền khó nhất nó sẽ nằm lên. Đổi một giá trị thì phải tính lại và sửa
+   con số trong comment — mục 7 REQUIREMENTS bắt buộc AA 4,5:1 ở cả hai
+   chế độ, và có 16 bài e2e quét điều đó.
+   =================================================================== */
+
 :root {
-  --bg: #fafaf8;
-  --surface: #ffffff;
-  --surface-2: #f5f4f1;
-  --border: #e8e6e1;
-  --ink: #1c1b19;
-  /* Mục 8 ghi #7A766F, nhưng màu ấy chỉ đạt 4,32:1 trên nền #FAFAF8 và 4,11:1
-     trên #F5F4F1 — dưới ngưỡng AA 4,5:1 mà mục 7 bắt buộc. Đậm thêm một chút
-     cho đủ chuẩn (4,89:1 ở nền khó nhất) mà nhìn gần như không khác. */
-  --muted: #6e6a63;
-  --accent: #2f5d50;
-  --accent-ink: #ffffff;
-  --accent-soft: #dce7e2;
-  --danger: #b3261e;
-  --danger-soft: #f7e4e3;
-  /* #A15C07 trên nền #F8ECDC chỉ được 4,45:1; đậm thêm thành 4,78:1. */
-  --warning: #9a5806;
-  --warning-soft: #f8ecdc;
-  --ring: #2f5d50;
+  /* --- Nền ------------------------------------------------------- */
+  --bg: #f2f2ef; /* mặt bàn, xám xi măng hơi lạnh */
+  --surface: #ffffff; /* tờ giấy */
+  --surface-2: #e9e9e4; /* dải tiêu đề bảng, ô lõm — nền KHÓ NHẤT */
+  --border: #d7d7d1; /* nét kẻ 1px thường */
+  --rule: #b2b2aa; /* nét kẻ đậm: dòng tổng, chân bảng */
+
+  /* --- Chữ (tỉ số ghi theo thứ tự surface / bg / surface-2) ------- */
+  --ink: #17181a; /* 17,77 / 15,84 / 14,59 */
+  --ink-2: #3a3d41; /* 10,92 / 9,73 / 8,96 — chữ phụ còn đậm */
+  --muted: #5e6266; /* 6,15 / 5,48 / 5,05 — nhãn, chú thích */
+
+  /* --- Màu nhấn duy nhất: xanh mực bản vẽ ------------------------- */
+  /* Chỉ dùng cho: nút chính, mục đang mở, chuỗi "đã chi", thanh tiến
+     độ, viền tiêu điểm. Không bao giờ để trang trí. */
+  --accent: #1c4f58; /* 9,10 / 8,11 / 7,47 */
+  --accent-ink: #ffffff; /* trên --accent: 9,10 */
+  --accent-soft: #dce8ea; /* --accent trên nó: 7,27 · --muted: 4,91 */
+
+  /* --- Màu mang nghĩa --------------------------------------------- */
+  --danger: #9e2420; /* vượt ngân sách, thất thoát — 7,70 / 6,87 / 6,32 */
+  --danger-soft: #f6e2df; /* --danger trên nó: 6,18 · --muted: 4,94 */
+  --warning: #8a5208; /* chưa trả, chưa có giá, công nợ — 6,38 / 5,69 / 5,24 */
+  --warning-soft: #f5e7d2; /* --warning trên nó: 5,24 · --muted: 5,05 */
+
+  --ring: #1c4f58;
+
+  /* Chiều cao thanh tab dưới, đã cộng vạch home của iPhone. Trang, nút
+     "+" nổi và mọi thứ dính đáy đều đo theo biến này, nên không bao giờ
+     có chuyện thanh tab đè lên nút chính. */
+  --tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
 }
 
 .dark {
-  --bg: #121211;
-  --surface: #1a1a18;
-  --surface-2: #211f1d;
-  --border: #2a2926;
-  --ink: #f2f1ee;
-  --muted: #9c988f;
-  --accent: #7fb7a4;
-  --accent-ink: #10201b;
-  --accent-soft: #24352f;
-  --danger: #ef9a93;
-  --danger-soft: #3a211f;
-  --warning: #e0ab62;
-  --warning-soft: #352a19;
-  --ring: #7fb7a4;
+  --bg: #101214;
+  --surface: #171a1c;
+  --surface-2: #1f2326; /* nền KHÓ NHẤT của chế độ tối */
+  --border: #2e3337;
+  --rule: #474e53;
+
+  --ink: #eceef0; /* 15,03 / 16,14 / 13,61 */
+  --ink-2: #c3c8cc; /* 10,37 / 11,13 / 9,39 */
+  --muted: #9ba2a8; /* 6,77 / 7,27 / 6,13 */
+
+  --accent: #86c5d0; /* 9,09 / 9,75 / 8,22 */
+  --accent-ink: #0a2126; /* trên --accent: 8,67 */
+  --accent-soft: #1d3940; /* --accent trên nó: 6,38 · --muted: 4,75 */
+
+  --danger: #f09890; /* 7,99 / 8,58 / 7,24 */
+  --danger-soft: #3a1f1c; /* --danger trên nó: 6,89 */
+  --warning: #e2af66; /* 8,79 / 9,44 / 7,96 */
+  --warning-soft: #352814; /* --warning trên nó: 7,21 */
+
+  --ring: #86c5d0;
 }
 
 @theme inline {
@@ -49,7 +78,9 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-rule: var(--rule);
   --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
@@ -59,25 +90,40 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
 
+  /* Chữ: Be Vietnam Pro dựng dấu tiếng Việt đầy đủ — giữ nguyên.
+     Số: IBM Plex Mono. Be Vietnam Pro KHÔNG có bộ chữ số đều bề ngang
+     (đã đo: "1111111111" rộng 154px còn "0000000000" rộng 270px ở cỡ
+     40px, và font-variant-numeric:tabular-nums không đổi được gì vì
+     font thiếu feature `tnum`). Nghĩa là mọi cột tiền trước đây lệch
+     hàng thật, không phải chuyện thẩm mỹ. Plex Mono đều bề ngang theo
+     bản chất, và bộ Vietnamese của nó có đủ U+1EA0–1EF9 lẫn ₫ (U+20AB)
+     nên "2,24 tỷ ₫" không bị rơi font giữa chừng. */
   --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-num: var(--font-plex-mono), var(--font-be-vietnam), ui-monospace, monospace;
 
-  /* Thang chữ 12 / 14 / 16 / 20 / 28 / 40 */
+  /* Thang chữ 11 / 12 / 14 / 16 / 20 / 24 — số KPI có thang riêng. */
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1rem;
   --text-xs: 0.75rem;
-  --text-xs--line-height: 1.1rem;
+  --text-xs--line-height: 1.125rem;
   --text-sm: 0.875rem;
-  --text-sm--line-height: 1.25rem;
+  --text-sm--line-height: 1.3125rem;
   --text-base: 1rem;
   --text-base--line-height: 1.5rem;
   --text-lg: 1.25rem;
-  --text-lg--line-height: 1.75rem;
-  --text-xl: 1.75rem;
-  --text-xl--line-height: 2.125rem;
-  --text-kpi: 2.5rem;
-  --text-kpi--line-height: 2.75rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.875rem;
 
-  --radius-card: 14px;
+  --radius-card: 4px;
+  --radius-field: 4px;
+  --radius-chip: 3px;
 
-  --spacing: 0.5rem; /* lưới 8px */
+  /* Lưới 4px. TRƯỚC ĐÂY là 0.5rem, nghĩa là `h-10` ra 80px và `p-5` ra
+     40px — mọi nút và ô nhập đều cao gấp đôi ý định, và tài liệu
+     Tailwind nói dối. Về đúng mặc định: con số trong class nhân 4px.
+     Mốc dễ nhớ: h-11 = 44px = vùng chạm tối thiểu. */
+  --spacing: 0.25rem;
 }
 
 @layer base {
@@ -95,25 +141,37 @@
     color: var(--ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "cv11";
+    text-rendering: optimizeLegibility;
   }
-  /* Số là nhân vật chính */
-  .num,
-  table td,
-  table th {
-    font-variant-numeric: tabular-nums;
+
+  /* Số là nhân vật chính: đều bề ngang, luôn căn được cột.
+     Chỉ `.num` mới đổi font, KHÔNG quét cả `table td/th`: quét cả bảng
+     thì mọi diễn giải tiếng Việt trong bảng cũng thành font số, mà font
+     số thì dành cho chữ số. Primitive `Td`/`Th` tự gắn `.num` cho đúng
+     ô cần. */
+  .num {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.02em;
   }
+  /* Trả một ô về font chữ khi nó nằm trong vùng đã bật font số. */
+  .txt {
+    font-family: var(--font-sans);
+    letter-spacing: 0;
+  }
+
   h1,
   h2,
   h3,
   h4 {
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
+
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 2px;
   }
   ::selection {
     background: var(--accent-soft);
@@ -122,41 +180,100 @@
 }
 
 @layer components {
-  .card {
+  /* --- Tờ giấy ---------------------------------------------------- */
+  /* Không đổ bóng, không bo tròn nhiều, không viền phát sáng. Phân tách
+     bằng viền 1px và khoảng trắng. Hover chỉ đậm viền lên một nấc. */
+  .card,
+  .sheet {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    transition: box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .card-hover {
+    transition: border-color 150ms ease;
   }
   .card-hover:hover {
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.05);
+    border-color: var(--rule);
   }
+
+  /* --- Nhãn kỹ thuật ---------------------------------------------- */
+  /* Nhãn cột bảng và nhãn thẻ KPI: nhỏ, giãn chữ, hoa — đọc như tiêu đề
+     cột của một bảng dự toán. Dùng tiết kiệm, không cho câu dài. */
+  .label-tech {
+    font-size: var(--text-micro);
+    line-height: var(--text-micro--line-height);
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* --- Nét kẻ ------------------------------------------------------ */
+  .rule-row {
+    border-bottom: 1px solid var(--border);
+  }
+  /* Dòng tổng: nét đậm phía trên, theo lối kế toán. */
+  .rule-total {
+    border-top: 2px solid var(--rule);
+  }
+
+  /* --- Bốn trạng thái của một con số (quy ước bắt buộc) ------------ */
+  /* Mỗi trạng thái có dấu hiệu KHÔNG phải màu đi kèm, để người mù màu
+     và bản in đen trắng vẫn đọc đúng. */
+  .num-settled {
+    color: var(--ink);
+  } /* đã chốt — không dấu hiệu gì thêm */
+  .num-unpaid {
+    color: var(--warning);
+  } /* chưa trả — luôn kèm chữ "Chưa trả" */
+  .num-over {
+    color: var(--danger);
+  } /* vượt — luôn kèm chữ "Vượt" hoặc dấu − */
+  .num-est {
+    color: var(--muted);
+    font-style: italic;
+    text-decoration: underline dashed var(--rule);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  } /* tạm tính — luôn kèm tiền tố ≈ */
+
+  /* --- Khác -------------------------------------------------------- */
   .skeleton {
-    background: linear-gradient(
-      90deg,
-      var(--surface-2) 25%,
-      var(--border) 37%,
-      var(--surface-2) 63%
-    );
-    background-size: 400% 100%;
-    animation: shimmer 1.4s ease infinite;
-    border-radius: 6px;
+    background: var(--surface-2);
+    border-radius: 2px;
+    animation: pulse-quiet 1.6s ease-in-out infinite;
   }
-  @keyframes shimmer {
-    0% {
-      background-position: 100% 50%;
-    }
+  @keyframes pulse-quiet {
+    0%,
     100% {
-      background-position: 0 50%;
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
     }
   }
   .link-quiet {
     text-decoration: underline;
-    text-decoration-color: var(--border);
+    text-decoration-color: var(--rule);
     text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
   }
   .link-quiet:hover {
     text-decoration-color: var(--accent);
+  }
+
+  /* Vùng chạm tối thiểu 44×44 mà không phải phình ô ra: nới vùng bấm
+     bằng pseudo-element. Dùng cho icon button nhỏ trên điện thoại. */
+  .tap-44 {
+    position: relative;
+  }
+  .tap-44::after {
+    content: "";
+    position: absolute;
+    inset: 50% 50% 50% 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 }
 
@@ -176,6 +293,26 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+  /* In ra giấy thì luôn là chế độ sáng, kể cả khi màn hình đang tối —
+     nếu không, trang in ra nền đen tốn mực và không đọc được. */
+  :root,
+  .dark {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #ffffff;
+    --border: #c8c8c2;
+    --rule: #8d8d86;
+    --ink: #000000;
+    --ink-2: #2a2a2a;
+    --muted: #4a4a46;
+    --accent: #14434b;
+    --accent-ink: #ffffff;
+    --accent-soft: #ffffff;
+    --danger: #8a1f1b;
+    --danger-soft: #ffffff;
+    --warning: #6d4106;
+    --warning-soft: #ffffff;
   }
   body {
     background: #fff;

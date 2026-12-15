@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/ui/icon";
 import { QuickAddDialog } from "./quick-add-dialog";
 import type { RefData } from "@/lib/dto";
 
@@ -58,9 +59,12 @@ export function QuickAddFab() {
         <button
           onClick={() => setOpen(true)}
           aria-label="Thêm khoản chi (phím tắt N)"
-          className="no-print fixed bottom-[76px] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-accent text-2xl text-accent-ink shadow-lg transition-transform duration-150 hover:scale-105 active:scale-95 md:bottom-8 md:right-8"
+          /* Đặt theo --tabbar-h nên không bao giờ bị thanh tab che, kể cả
+             trên iPhone có vạch home. Tách khỏi nền bằng một vòng viền
+             màu nền trang chứ không phải bóng đổ. */
+          className="no-print fixed right-4 bottom-[calc(var(--tabbar-h)+0.75rem)] z-30 grid h-14 w-14 place-items-center rounded-full bg-accent text-accent-ink ring-[3px] ring-bg transition-colors duration-150 hover:opacity-90 md:right-8 md:bottom-8"
         >
-          <span aria-hidden="true">+</span>
+          <Icon name="plus" size={26} strokeWidth={1.8} />
         </button>
       )}
       {open ? (

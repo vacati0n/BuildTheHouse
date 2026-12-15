@@ -63,7 +63,7 @@ export function Waterfall({
       ]}
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 24, right: 8, bottom: 4, left: 8 }}>
+        <BarChart data={data} margin={{ top: 28, right: 8, bottom: 4, left: 8 }}>
           <CartesianGrid vertical={false} stroke={CHART_COLORS.border} strokeDasharray="0" />
           <XAxis
             dataKey="name"
@@ -91,13 +91,18 @@ export function Waterfall({
             strokeDasharray="4 4"
             label={{
               value: `Ngân sách ${formatShort(budget)}`,
-              position: "insideTopRight",
+              // Căn trái và nâng lên khỏi đường kẻ: đặt bên phải thì hoặc
+              // tràn ra ngoài khung vẽ và bị cắt, hoặc phải chừa một máng
+              // lề 90px — mà trên điện thoại máng ấy ăn mất nửa biểu đồ.
+              position: "insideTopLeft",
+              dy: -16,
               fontSize: 11,
               fill: CHART_COLORS.danger,
             }}
           />
           <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
-          <Bar dataKey="span" stackId="w" radius={[4, 4, 0, 0]} maxBarSize={72}>
+          {/* Cột vuông, không bo đầu: đây là biểu đồ của một bảng dự toán. */}
+          <Bar dataKey="span" stackId="w" radius={[0, 0, 0, 0]} maxBarSize={72}>
             {data.map((d, i) => (
               <Cell
                 key={i}

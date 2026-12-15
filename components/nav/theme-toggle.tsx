@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/cn";
+import { Icon, type IconName } from "@/components/ui/icon";
 
 type Mode = "light" | "dark" | "system";
 
@@ -12,6 +14,9 @@ export function applyTheme(mode: Mode) {
   root.classList.toggle("dark", dark);
   localStorage.setItem("theme", mode);
 }
+
+const ICON: Record<Mode, IconName> = { light: "sun", dark: "moon", system: "monitor" };
+const NAME: Record<Mode, string> = { light: "Sáng", dark: "Tối", system: "Theo máy" };
 
 export function ThemeToggle({ compact }: { compact?: boolean }) {
   const [mode, setMode] = useState<Mode>("system");
@@ -29,18 +34,20 @@ export function ThemeToggle({ compact }: { compact?: boolean }) {
     applyTheme(m);
   }
 
-  const label = mode === "light" ? "Sáng" : mode === "dark" ? "Tối" : "Theo máy";
-  const icon = mode === "light" ? "☀" : mode === "dark" ? "☾" : "◐";
-
   return (
     <button
       onClick={next}
-      title={`Giao diện: ${label}`}
-      aria-label={`Giao diện: ${label}. Bấm để đổi.`}
-      className="inline-flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+      title={`Giao diện: ${NAME[mode]}`}
+      aria-label={`Giao diện: ${NAME[mode]}. Bấm để đổi.`}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-[var(--radius-field)] text-muted",
+        "transition-colors hover:bg-surface-2 hover:text-ink",
+        // 44px trên điện thoại, 36px từ md trở lên.
+        compact ? "h-11 w-11 justify-center md:h-9 md:w-9" : "h-11 px-2.5 md:h-9",
+      )}
     >
-      <span aria-hidden="true">{icon}</span>
-      {compact ? null : <span className="text-xs">{label}</span>}
+      <Icon name={ICON[mode]} size={18} />
+      {compact ? null : <span className="text-xs">{NAME[mode]}</span>}
     </button>
   );
 }

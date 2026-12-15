@@ -1,16 +1,24 @@
-export type NavItem = { href: string; label: string; short: string; icon: string };
+import type { IconName } from "@/components/ui/icon";
 
-/** Thứ tự ưu tiên: dùng cho sidebar (desktop) và tab bar (mobile, 5 mục đầu). */
+export type NavItem = { href: string; label: string; short: string; icon: IconName };
+
+/**
+ * Thứ tự ưu tiên: dùng cho sidebar (desktop) và tab bar (mobile, 5 mục đầu).
+ *
+ * `icon` là tên trong bộ `components/ui/icon.tsx`, không còn là ký tự
+ * trong font. Ký tự kiểu `◉` `⬡` `⌸` lệ thuộc font từng máy, nét mỏng
+ * dày lộn xộn, và chẳng ký tự nào nói được "công nợ" hay "hợp đồng".
+ */
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Tổng quan", short: "Tổng quan", icon: "◧" },
-  { href: "/expenses", label: "Sổ chi", short: "Sổ chi", icon: "☰" },
-  { href: "/chat", label: "Trợ lý ghi chi", short: "Trợ lý", icon: "◍" },
-  { href: "/categories", label: "Hạng mục", short: "Hạng mục", icon: "◳" },
-  { href: "/contracts", label: "Hợp đồng", short: "Hợp đồng", icon: "⬡" },
-  { href: "/debts", label: "Công nợ", short: "Công nợ", icon: "⬒" },
-  { href: "/plan", label: "Kế hoạch mua", short: "Kế hoạch", icon: "⬓" },
-  { href: "/reports", label: "Báo cáo & dữ liệu", short: "Báo cáo", icon: "⌸" },
-  { href: "/settings", label: "Cài đặt", short: "Cài đặt", icon: "⚙" },
+  { href: "/", label: "Tổng quan", short: "Tổng quan", icon: "overview" },
+  { href: "/expenses", label: "Sổ chi", short: "Sổ chi", icon: "ledger" },
+  { href: "/chat", label: "Trợ lý ghi chi", short: "Trợ lý", icon: "assistant" },
+  { href: "/categories", label: "Hạng mục", short: "Hạng mục", icon: "categories" },
+  { href: "/contracts", label: "Hợp đồng", short: "Hợp đồng", icon: "contracts" },
+  { href: "/debts", label: "Công nợ", short: "Công nợ", icon: "debts" },
+  { href: "/plan", label: "Kế hoạch mua", short: "Kế hoạch", icon: "plan" },
+  { href: "/reports", label: "Báo cáo & dữ liệu", short: "Báo cáo", icon: "reports" },
+  { href: "/settings", label: "Cài đặt", short: "Cài đặt", icon: "settings" },
 ];
 
 /**
@@ -21,7 +29,7 @@ export const BACKEND_ITEM: NavItem = {
   href: "/backend",
   label: "Backend .NET",
   short: "Backend",
-  icon: "◉",
+  icon: "server",
 };
 
 export const MOBILE_TABS = ["/", "/expenses", "/chat", "/debts", "/plan"];

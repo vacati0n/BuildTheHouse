@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { loadSummary } from "@/lib/data";
 import { buildAlerts } from "@/lib/finance/alerts";
-import { formatShort, formatVnd } from "@/lib/format";
+import { formatPct, formatShort, formatVnd } from "@/lib/format";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { KpiCard, type BreakdownItem } from "@/components/dashboard/kpi-card";
 import { ForecastCard } from "@/components/dashboard/forecast-card";
@@ -118,20 +118,26 @@ export default async function DashboardPage() {
     });
 
   const budget = Number(s.budget);
+  const spentTotal = Number(s.spent);
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{idx.snap.project.name}</h1>
-          <p className="mt-1 text-sm text-muted">
-            Ngân sách {formatVnd(budget)} · cập nhật trực tiếp từ sổ chi
-          </p>
-        </div>
+      {/* Đầu trang: tên dự án + một dòng ngữ cảnh. Không có khối "hero",
+          không khẩu hiệu căn giữa — đây là công cụ nội bộ, mở ra là để
+          đọc số chứ không phải để được chào đón. */}
+      <div className="mb-5 border-b border-border pb-4">
+        <h1 className="text-xl font-semibold">{idx.snap.project.name}</h1>
+        <p className="mt-1 text-sm text-muted">
+          Ngân sách <span className="num text-ink-2">{formatVnd(budget)}</span> · cập nhật trực
+          tiếp từ sổ chi
+        </p>
       </div>
 
       {/* 1 — Hàng KPI */}
-      <section aria-label="Chỉ số chính" className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      <section
+        aria-label="Chỉ số chính"
+        className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4"
+      >
         <KpiCard
           label="Ngân sách"
           value={budget}
@@ -169,8 +175,13 @@ export default async function DashboardPage() {
           tone={s.debt > 0n ? "warning" : undefined}
           sub={
             s.pendingPriceCount > 0 ? (
-              <Link href="/expenses?status=NO_PRICE" className="link-quiet hover:text-ink">
-                {s.pendingPriceCount} khoản chưa có giá
+              // Vùng chạm 44px trên điện thoại: đây là lối tắt tới danh
+              // sách khoản chưa có giá, không phải một dòng chữ để đọc.
+              <Link
+                href="/expenses?status=NO_PRICE"
+                className="inline-flex min-h-11 items-center hover:text-ink md:min-h-0"
+              >
+                <span className="link-quiet">{s.pendingPriceCount} khoản chưa có giá</span>
               </Link>
             ) : (
               <>Không có khoản nào chưa có giá</>
@@ -192,7 +203,7 @@ export default async function DashboardPage() {
       </section>
 
       {/* 2 — Thác nước + 3 KPI phụ */}
-      <section className="mt-6 grid gap-6 xl:grid-cols-3">
+      <section className="mt-4 grid gap-4 sm:mt-5 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
             title="Từ ngân sách tới dự báo"
@@ -203,7 +214,7 @@ export default async function DashboardPage() {
           </CardBody>
         </Card>
 
-        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-1">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
           <KpiCard
             label="Còn phải trả theo HĐ / dự toán"
             value={Number(s.committedRemain)}
@@ -231,7 +242,7 @@ export default async function DashboardPage() {
       </section>
 
       {/* 3 & 4 — Chi theo nhóm + cơ cấu chi */}
-      <section className="mt-6 grid gap-6 xl:grid-cols-3">
+      <section className="mt-4 grid gap-4 sm:mt-5 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
             title="Chi theo nhóm hạng mục"
@@ -246,20 +257,27 @@ export default async function DashboardPage() {
           <CardHeader title="Cơ cấu chi" subtitle="Tỷ trọng đã chi theo nhóm" />
           <CardBody className="pt-0">
             <SpendDonut slices={slices} total={Number(s.spent)} />
-            <ul className="mt-2 space-y-1">
+            {/* Chú giải xếp như một bảng con: ô màu, tên nhóm, rồi hai cột
+                số căn phải. Tỷ trọng đứng cạnh số tiền nên đọc được "cơ
+                cấu" mà không phải tự chia trong đầu. */}
+            <ul className="mt-2">
               {slices.map((sl, i) => (
-                <li key={sl.name} className="flex items-baseline justify-between gap-3 text-xs">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{
-                        background: `color-mix(in srgb, var(--accent) ${["100%", "82%", "66%", "52%", "40%", "30%", "22%"][i]}, var(--surface))`,
-                      }}
-                    />
-                    <span className="truncate text-muted">{sl.name}</span>
+                <li
+                  key={sl.name}
+                  className="flex items-baseline gap-2 border-b border-border py-1.5 text-xs last:border-0"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 translate-y-px rounded-[1px]"
+                    style={{
+                      background: `color-mix(in srgb, var(--accent) ${["100%", "82%", "66%", "52%", "40%", "30%", "22%"][i]}, var(--surface))`,
+                    }}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-muted">{sl.name}</span>
+                  <span className="num w-12 shrink-0 text-right text-muted">
+                    {formatPct(spentTotal > 0 ? sl.value / spentTotal : null, 0)}
                   </span>
-                  <span className="num shrink-0">{formatShort(sl.value)}</span>
+                  <span className="num w-16 shrink-0 text-right">{formatShort(sl.value)}</span>
                 </li>
               ))}
             </ul>
@@ -268,13 +286,13 @@ export default async function DashboardPage() {
       </section>
 
       {/* 5 & 6 — Hợp đồng + cần chú ý */}
-      <section className="mt-6 grid gap-6 xl:grid-cols-2">
+      <section className="mt-4 grid gap-4 sm:mt-5 xl:grid-cols-2">
         <ContractsCard rows={contractRows} />
         <AlertsCard alerts={alerts} />
       </section>
 
       {/* 7 — Khoản chi gần đây */}
-      <section className="mt-6">
+      <section className="mt-4 sm:mt-5">
         <RecentExpenses rows={recent} />
       </section>
     </>

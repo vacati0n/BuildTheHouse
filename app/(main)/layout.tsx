@@ -39,7 +39,10 @@ export default async function MainLayout({ children }: { children: React.ReactNo
                 : `Tài khoản ${session.user ?? "này"} chỉ có quyền xem — không sửa được dữ liệu.`}
             </p>
           ) : null}
-          <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
+          {/* Đáy trang chừa đúng chiều cao thanh tab (đã cộng vạch home) rồi
+              mới tới khoảng thở — dòng cuối của sổ chi không bị thanh tab
+              liếm mất. Xem --tabbar-h trong globals.css. */}
+          <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-5 pb-[calc(var(--tabbar-h)+1.5rem)] md:px-6 md:pt-6 md:pb-10 lg:px-8">
             {children}
           </main>
         </div>
