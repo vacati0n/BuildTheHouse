@@ -1,0 +1,73 @@
+<Project>
+
+  <!--
+    Quản lý phiên bản gói tập trung: mỗi gói ghi phiên bản đúng một chỗ, csproj
+    chỉ ghi tên. Nhờ vậy hai service không bao giờ lệch phiên bản EF Core hay
+    thư viện xác thực — thứ lệch âm thầm và rất khó lần ra.
+  -->
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Label="Nền tảng ASP.NET Core / EF Core">
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup Label="Cổng vào và nhắn tin">
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <!--
+      MassTransit GHIM Ở DÒNG 8 CÓ CHỦ Ý.
+      8.5.13 là bản cuối theo giấy phép Apache-2.0, dùng tự do.
+      Từ 9.0 trở đi dự án chuyển sang giấy phép thương mại: thiếu khoá thì bus
+      không khởi động được, báo "License must be specified".
+      Dòng 8 có đủ thứ ở đây cần — transport RabbitMQ, outbox trên EF Core,
+      consumer — nên chỉ nâng lên 9 khi bạn đã thật sự mua giấy phép.
+    -->
+    <PackageVersion Include="MassTransit" Version="8.5.13" />
+    <PackageVersion Include="MassTransit.RabbitMQ" Version="8.5.13" />
+    <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="8.5.13" />
+  </ItemGroup>
+
+  <ItemGroup Label="Kiểm tra đầu vào, nhật ký, sức khoẻ">
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+    <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
+    <PackageVersion Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
+    <PackageVersion Include="AspNetCore.HealthChecks.Rabbitmq" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Ghim gói phụ thuộc gián tiếp vì lý do bảo mật">
+    <!--
+      NuGet audit chặn restore vì hai gói này kéo theo gián tiếp ở bản dính lỗ
+      hổng mức cao — đều là từ chối dịch vụ, và đều vá ở 10.0.16:
+
+        CVE-2026-128145 (GHSA-jhxf-6qff-p2jg) — System.Text.Json,
+                                                Microsoft.Bcl.Cryptography
+        CVE-2026-136570 (GHSA-mr7c-36pq-2g89) — System.Text.Json
+
+      Một API công khai phân tích JSON từ người lạ thì lỗ hổng DoS trong bộ đọc
+      JSON không phải chuyện nhỏ. CentralPackageTransitivePinningEnabled cho
+      phép ghim thẳng ở đây, không cần chờ thư viện bên trên phát hành bản mới.
+      Khi nâng .NET, nhớ nâng cả hai dòng này cho khớp.
+    -->
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup Label="Kiểm thử">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="FluentAssertions" Version="8.8.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+# Bí mật — không bao giờ commit
+infra/.env
+**/appsettings.Development.local.json
+*.pfx
+*.p12
+
+# Kết quả biên dịch
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+TestResults/
+*.user
+.logs/

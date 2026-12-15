@@ -1,0 +1,35 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+
+[*.cs]
+indent_size = 4
+
+[*.{json,yml,yaml}]
+indent_size = 2
+
+# ---------------------------------------------------------------------------
+# Mã do EF Core sinh ra cho migration.
+#
+# Những file này bị ghi đè mỗi lần chạy `dotnet ef migrations`, nên sửa tay để
+# chiều lòng bộ phân tích là công cốc — lần sinh sau là mất. Đánh dấu chúng là
+# mã tự sinh để bộ phân tích bỏ qua, thay vì hạ chuẩn cho toàn bộ dự án.
+# ---------------------------------------------------------------------------
+[**/Data/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+
+# ---------------------------------------------------------------------------
+# Dự án kiểm thử.
+#
+# CA1707 cấm gạch dưới trong tên thành viên — luật dành cho API công khai mà
+# người khác gọi. Tên test thì ngược lại: "Chua_co_gia_thi_bat_buoc_chua_tra"
+# đọc ra thành câu, và khi test đỏ thì cái tên đó chính là lời báo lỗi. Đây là
+# quy ước chuẩn của xUnit/NUnit nên tắt riêng cho thư mục tests.
+# ---------------------------------------------------------------------------
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none

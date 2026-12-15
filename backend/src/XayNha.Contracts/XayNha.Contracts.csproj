@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Cố ý KHÔNG tham chiếu gì cả. Đây là hợp đồng tin nhắn giữa các service;
+    nó mà kéo theo EF Core hay thư viện web thì hai service bị buộc chặt vào
+    nhau qua đường vòng, đúng thứ microservice sinh ra để tránh.
+  -->
+
+</Project>

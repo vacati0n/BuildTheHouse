@@ -1,0 +1,103 @@
+# Hạ tầng chạy trên máy cho backend quản lý chi phí xây nhà.
+#
+# ĐÂY LÀ CẤU HÌNH DÀNH CHO MÁY LẬP TRÌNH, KHÔNG PHẢI CHO CHẠY THẬT.
+# Khác biệt bắt buộc khi đưa lên môi trường thật — xem backend/README.md,
+# mục "Đưa lên chạy thật": Keycloak phải chạy `start` sau HTTPS, Postgres và
+# RabbitMQ không phơi cổng ra ngoài, mật khẩu lấy từ kho bí mật chứ không
+# phải từ file .env.
+
+name: xaynha
+
+services:
+
+  # ---------------------------------------------------------------- Postgres
+  # Mỗi service một cơ sở dữ liệu riêng. Đây không phải chuyện hình thức:
+  # service này không được đọc thẳng bảng của service kia, nếu không thì
+  # tách microservice chẳng còn nghĩa gì — sửa một bảng là vỡ cả hai bên.
+  postgres:
+    image: postgres:18-alpine
+    container_name: xaynha-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?thieu POSTGRES_USER trong .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?thieu POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: postgres
+      # Bắt buộc băm scram-sha-256, không dùng md5 đã lỗi thời.
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    ports:
+      - "127.0.0.1:5433:5432"   # chỉ nghe trên máy này, không ra mạng LAN
+    volumes:
+      # Postgres 18 trở đi: gắn ở /var/lib/postgresql, KHÔNG phải .../data.
+      # Ảnh 18+ cất dữ liệu trong thư mục con theo số phiên bản để nâng cấp
+      # bằng pg_upgrade --link được; gắn thẳng vào /data thì nó từ chối chạy.
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ---------------------------------------------------------------- Keycloak
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: xaynha-keycloak
+    restart: unless-stopped
+    # start-dev: chỉ hợp lệ trên máy lập trình. Nó tắt yêu cầu HTTPS và bật
+    # vài thứ tiện cho việc thử. Môi trường thật phải đổi sang `start`.
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?thieu KEYCLOAK_ADMIN trong .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?thieu KEYCLOAK_ADMIN_PASSWORD trong .env}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ${POSTGRES_USER}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      # Để token ghi đúng issuer mà cả máy chủ lẫn trình duyệt gọi được.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_STRICT: "false"
+      # Realm nhap vao doc ba bien nay qua cu phap ${env.X}, nen khong co mat
+      # khau nao nam trong file realm da commit.
+      DEV_OWNER_PASSWORD: ${DEV_OWNER_PASSWORD:?thieu DEV_OWNER_PASSWORD trong .env}
+      DEV_VIEWER_PASSWORD: ${DEV_VIEWER_PASSWORD:?thieu DEV_VIEWER_PASSWORD trong .env}
+      PLANNING_WORKER_SECRET: ${PLANNING_WORKER_SECRET:?thieu PLANNING_WORKER_SECRET trong .env}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9000:9000"   # cổng quản trị/sức khoẻ, tách khỏi cổng phục vụ
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Ảnh Keycloak không có curl/wget; dùng bash mở socket thẳng.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '\"status\": \"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # ---------------------------------------------------------------- RabbitMQ
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    container_name: xaynha-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?thieu RABBITMQ_USER trong .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD trong .env}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"  # trang quản trị
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
