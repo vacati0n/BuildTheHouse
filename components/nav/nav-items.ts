@@ -13,4 +13,15 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/settings", label: "Cài đặt", short: "Cài đặt", icon: "⚙" },
 ];
 
+/**
+ * Chỉ hiện khi đã cấu hình BACKEND_URL. Không nhét vào NAV_ITEMS vì mục này
+ * có điều kiện, mà NAV_ITEMS thì dùng cả ở tab bar của điện thoại.
+ */
+export const BACKEND_ITEM: NavItem = {
+  href: "/backend",
+  label: "Backend .NET",
+  short: "Backend",
+  icon: "◉",
+};
+
 export const MOBILE_TABS = ["/", "/expenses", "/chat", "/debts", "/plan"];

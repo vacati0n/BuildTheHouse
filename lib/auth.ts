@@ -14,6 +14,23 @@ export interface Session {
   role: Role;
   /** token của link chia sẻ, nếu là người xem. */
   token?: string;
+  /** id dòng AuthSession, nếu đăng nhập bằng Keycloak. */
+  sid?: string;
+  /** tên hiển thị, chỉ có khi đăng nhập bằng Keycloak. */
+  user?: string;
+}
+
+/**
+ * Vai trò trong realm Keycloak đổi sang vai trò của app.
+ *
+ * Trả null nghĩa là tài khoản có thật nhưng không được vào — tốt hơn là mặc
+ * định cho xem: thêm một người vào realm cho một ứng dụng khác mà vô tình mở
+ * luôn sổ chi của nhà này thì tệ.
+ */
+export function mapRealmRoles(roles: string[]): Role | null {
+  if (roles.includes("owner")) return "owner";
+  if (roles.includes("viewer")) return "viewer";
+  return null;
 }
 
 const COOKIE = "qlxn_session";
@@ -62,6 +79,18 @@ export async function getSession(): Promise<Session | null> {
   const store = await cookies();
   const session = deserialize(store.get(COOKIE)?.value);
   if (!session) return null;
+
+  // Phiên Keycloak sống chừng nào dòng AuthSession còn đó. Xoá dòng là phiên
+  // chết ngay, kể cả khi cookie vẫn còn hạn trong trình duyệt.
+  if (session.sid) {
+    const row = await prisma.authSession.findUnique({
+      where: { id: session.sid },
+      select: { id: true },
+    });
+    if (!row) return null;
+    return session;
+  }
+
   // Link chia sẻ có thể bị thu hồi bất cứ lúc nào.
   if (session.role === "viewer") {
     if (!session.token) return null;
@@ -84,6 +113,12 @@ export async function startSession(session: Session): Promise<void> {
 
 export async function endSession(): Promise<void> {
   const store = await cookies();
+  const session = deserialize(store.get(COOKIE)?.value);
+  // Xoá luôn token phía máy chủ, đừng chỉ bỏ cookie: refresh token còn trong
+  // database là cái cửa vẫn mở.
+  if (session?.sid) {
+    await prisma.authSession.deleteMany({ where: { id: session.sid } });
+  }
   store.delete(COOKIE);
 }
 

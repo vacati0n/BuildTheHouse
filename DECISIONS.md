@@ -370,3 +370,112 @@ Nơi gọi truyền hàm viết thẳng tại chỗ nên nó đổi danh tính m
 trong mảng phụ thuộc thì effect gỡ rồi gắn lại listener sau mỗi render, và mỗi
 lần dọn dẹp lại trả tiêu điểm về nút cũ. Tiêu điểm bị giật ra khỏi hộp thoại và
 có lúc nuốt luôn phím Esc — kiểm thử bàn phím chập chờn vì chuyện này.
+
+## Nối web với backend .NET qua Keycloak
+
+### Keycloak thay mật khẩu, nhưng không xoá mật khẩu
+
+`KEYCLOAK_ISSUER` để trống thì app đăng nhập bằng `OWNER_PASSWORD` y như cũ.
+Đây không phải "hai cửa cùng mở" — chỉ có một cửa, và cấu hình chọn cửa nào.
+
+Lý do giữ lại: app này để chủ nhà theo dõi tiền xây nhà của mình. Bắt nó phải
+có Docker, Postgres và Keycloak cùng chạy chỉ để mở xem đã chi bao nhiêu là
+đánh đổi tồi. Toàn bộ 42 bài kiểm thử đầu-cuối chạy trên đường mật khẩu, nên
+đường đó được kiểm thật ở mỗi lần chạy, không phải lối thoát hiểm mục rỗng.
+
+### Link chia sẻ KHÔNG đi qua Keycloak
+
+Người xem qua link chia sẻ vẫn vào thẳng, không cần tài khoản. Bắt họ đăng ký
+tài khoản Keycloak để xem một trang chỉ-đọc là giết chính tính năng đó.
+
+Hệ quả: phiên link chia sẻ không có token nên không gọi được backend. Đó là
+đúng chứ không phải thiếu sót — link chia sẻ mở dữ liệu của app này, không mở
+cả hệ thống phía sau.
+
+Vì giờ có hai loại "người xem" đến từ hai đường khác hẳn nhau, chỗ hiển thị
+phải nói đúng đường. Bản đầu dùng chung một câu "Bạn đang xem qua link chia
+sẻ" cho cả hai, nên tài khoản `khach` đăng nhập bằng Keycloak lại bị báo là
+đang dùng link chia sẻ — và đi tìm nút "thoát link chia sẻ" không liên quan gì
+tới mình.
+
+### Token nằm trong database, không nằm trong cookie
+
+Cách hiển nhiên là nhét cả ba token vào cookie phiên. Đo trên token thật của
+realm này: access 1.205 byte, refresh 786, id 1.065. Gói lại thành JSON, mã
+base64url, thêm chữ ký HMAC thì ra **4.255 byte** — vượt giới hạn 4.096 của
+trình duyệt. Cookie quá cỡ bị **bỏ im lặng**: không lỗi, không cảnh báo, người
+dùng chỉ thấy đăng nhập xong lại quay về trang đăng nhập.
+
+Hai lý do nữa, độc lập với kích thước:
+
+- Realm xoay vòng refresh token sau mỗi lần dùng, nên mỗi lần làm mới là phải
+  ghi lại. Next.js chỉ cho ghi cookie trong Server Action và Route Handler —
+  không ghi được từ một Server Component đang render, mà đó chính là chỗ cần
+  làm mới token để lấy dữ liệu.
+- Có bảng `AuthSession` thì thu hồi phiên được thật: xoá dòng là phiên chết
+  ngay. Cookie tự ký thì sống tới khi hết hạn, không gọi về được.
+
+### Làm mới token: gộp các lần trùng nhau
+
+Lỗi tìm được khi chạy thử, và là loại tệ nhất — chập chờn.
+
+Trang Backend gọi hai API song song bằng `Promise.all`. Khi access token hết
+hạn, **cả hai** cùng thấy hết hạn và cùng đem một refresh token đi đổi. Realm
+bật `revokeRefreshToken` với `maxReuse: 0`, nên lần thứ hai bị Keycloak từ
+chối — và code lúc đó coi mọi lỗi làm mới là "phiên chết", xoá luôn cả phiên.
+
+Triệu chứng: nửa trang hiện số, nửa kia báo lỗi, và lần tải sau thì bị đá ra
+đăng nhập lại. Chỉ xảy ra khi token hết hạn đúng lúc có nhiều request, tức là
+cứ 5 phút một lần, tức là thường xuyên nhưng không bao giờ lặp lại y hệt.
+
+Sửa bằng một `Map` giữ lần làm mới đang chạy của từng phiên: ai đến sau thì
+chờ kết quả của người đi trước thay vì đổi lần nữa. Kiểm lại bằng đúng kịch
+bản cũ — ép hạn về quá khứ rồi tải trang gọi hai API: cả hai đều chạy, refresh
+token xoay đúng một lần, phiên còn sống.
+
+**Giới hạn:** `Map` này nằm trong bộ nhớ của một tiến trình. Chạy nhiều bản
+Next.js sau một bộ cân bằng tải thì hai tiến trình vẫn có thể cùng làm mới một
+phiên. Lúc đó phải khoá ở tầng database (`SELECT ... FOR UPDATE`, hoặc một cột
+`refreshingUntil`). Chưa làm vì app đang chạy một bản.
+
+### Không trộn số của hai hệ vào Tổng quan
+
+Backend .NET và app Next.js giữ hai cơ sở dữ liệu riêng, nên số của hai bên
+khác nhau. Đưa số backend vào thẳng trang Tổng quan sẽ tạo ra một màn hình mà
+người xem không biết con số nào đến từ đâu — hỏng đúng ưu tiên "đúng số là số
+1" của mục 7.
+
+Nên có một trang riêng, nói thẳng ngay đầu trang rằng đây là nguồn dữ liệu
+khác. Thà một trang nữa còn hơn một con số không rõ gốc.
+
+Khi nào thật sự muốn backend làm nguồn duy nhất thì đó là việc chuyển cả tầng
+dữ liệu, không phải việc nối thêm: backend hiện mới có khoản chi và kế hoạch
+mua, chưa có hợp đồng, công nợ, link chia sẻ, nhật ký hay báo cáo.
+
+### Token đi theo từng người, không phải một khoá chung của app
+
+Mỗi lần gọi backend mang access token của chính người đang đăng nhập. Dùng một
+tài khoản dịch vụ chung cho cả app thì backend chỉ thấy "cái app" gọi: phân
+quyền bên đó mất tác dụng (người chỉ có quyền xem vẫn ghi được), và dấu vết
+kiểm toán ghi tên app thay vì tên người.
+
+### Không kiểm chữ ký token ở phía web
+
+`readClaims` đọc payload JWT mà không kiểm chữ ký. An toàn, vì token đó vừa
+đến thẳng từ Keycloak qua kênh máy-chủ-tới-máy-chủ, không phải do trình duyệt
+đưa lên. Nơi kiểm chữ ký là backend .NET, và nó kiểm thật — token bịa hay token
+sửa chữ ký đều bị trả 401 (có bài kiểm trong `backend/scripts-smoke.sh`).
+
+Kiểm thêm một lần ở web cần tải JWKS và xoay khoá, mà không chặn thêm được gì:
+web không ra quyết định nào dựa trên token ngoài việc hiển thị tên.
+
+### Kiểm thử: cái gì có, cái gì không
+
+Có: 18 bài đơn vị cho ánh xạ vai trò, PKCE và dựng địa chỉ chuyển hướng — phần
+lớn kiểm thứ **không** được xảy ra (vai trò lạ không được vào, `code_challenge`
+không bao giờ là `plain`, verifier không lọt vào địa chỉ gửi qua trình duyệt).
+
+Không có: kiểm thử tự động cho luồng đăng nhập Keycloak đầu-cuối. Nó cần một
+container Keycloak trong lúc chạy test. Luồng này đã chạy tay trên trình duyệt
+cho cả `chunha` và `khach`, gồm cả đăng xuất và làm mới token, nhưng chạy tay
+thì không chặn được lỗi quay lại sau này.

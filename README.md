@@ -29,6 +29,10 @@ Mở http://localhost:3000 và đăng nhập bằng mật khẩu đặt ở `OWN
 | `DATABASE_URL` | Đường dẫn file SQLite, mặc định `file:./dev.db` |
 | `OWNER_PASSWORD` | Mật khẩu của chủ nhà (quyền sửa) |
 | `AUTH_SECRET` | Chuỗi ngẫu nhiên để ký cookie phiên đăng nhập |
+| `APP_URL` | Địa chỉ app, để dựng redirect_uri. Mặc định `http://localhost:3000` |
+| `KEYCLOAK_ISSUER` | Realm Keycloak. **Điền vào là chuyển sang đăng nhập bằng Keycloak**; để trống thì dùng `OWNER_PASSWORD` |
+| `KEYCLOAK_CLIENT_ID` | Client trong realm, mặc định `xaynha-web` |
+| `BACKEND_URL` | Gateway của backend .NET. Để trống thì menu không có mục "Backend .NET" |
 
 `.env` **không** được commit. Sinh `AUTH_SECRET` mới bằng:
 
@@ -138,6 +142,32 @@ nhất. Đặt lịch chạy hằng ngày bằng Task Scheduler (Windows) hoặc
 
 Trong ứng dụng, **Cài đặt → Sao lưu & khôi phục** cho tải bản sao lưu và khôi
 phục lại. Khôi phục **xoá sạch** dữ liệu hiện có rồi ghi lại từ file.
+
+## Đăng nhập
+
+App chạy ở một trong hai chế độ, tuỳ `KEYCLOAK_ISSUER` trong `.env`:
+
+**Để trống — mật khẩu.** Một mật khẩu `OWNER_PASSWORD`, cookie ký HMAC. Không
+cần Docker, không cần gì thêm. Đây là chế độ mặc định và là chế độ mà toàn bộ
+42 bài kiểm thử đầu-cuối chạy trên đó.
+
+**Điền vào — Keycloak.** Luồng OpenID Connect authorization code + PKCE S256.
+Trang đăng nhập đổi thành một nút duy nhất, và vai trò lấy từ realm:
+
+| Vai trò trong realm | Trong app |
+| --- | --- |
+| `owner` | Chủ nhà, sửa được |
+| `viewer` | Chỉ xem |
+| không có cả hai | Không vào được |
+
+Vai trò nào không nằm trong bảng thì bị từ chối, kể cả khi tài khoản đó hợp lệ
+với Keycloak. Realm có thể dùng chung cho ứng dụng khác, nên "đăng nhập được
+vào Keycloak" không đồng nghĩa với "được xem sổ chi của nhà này".
+
+Token **không nằm trong cookie** mà nằm ở bảng `AuthSession` trong database;
+cookie chỉ giữ một id trỏ tới đó. Lý do ở [DECISIONS.md](DECISIONS.md).
+
+Dựng Keycloak và backend: xem [backend/README.md](backend/README.md).
 
 ## Chia sẻ chỉ xem
 

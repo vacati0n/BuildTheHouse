@@ -265,3 +265,28 @@ model ShareLink {
   revokedAt DateTime?
   lastSeen  DateTime?
 }
+
+/// Phiên đăng nhập Keycloak.
+///
+/// Token nằm ở đây chứ không nằm trong cookie vì ba lý do:
+/// 1. Access + refresh + id token cộng lại vượt giới hạn 4KB của cookie. Trình
+///    duyệt im lặng bỏ cookie quá cỡ — người dùng chỉ thấy đăng nhập xong lại
+///    quay về trang đăng nhập, không có lỗi nào để lần.
+/// 2. Refresh token xoay vòng sau mỗi lần dùng. Next.js chỉ cho ghi cookie
+///    trong Server Action và Route Handler, nên không thể làm mới token từ một
+///    Server Component đang render.
+/// 3. Có bảng này thì thu hồi phiên được thật: xoá dòng là phiên chết ngay.
+model AuthSession {
+  id           String   @id
+  username     String
+  roles        String
+  accessToken  String
+  refreshToken String
+  idToken      String
+  /// Hạn của access token. Hết hạn thì làm mới, không bắt đăng nhập lại.
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  lastSeen     DateTime @default(now())
+
+  @@index([createdAt])
+}

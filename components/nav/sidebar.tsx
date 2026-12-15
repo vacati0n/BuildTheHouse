@@ -4,11 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
-import { NAV_ITEMS } from "./nav-items";
+import { BACKEND_ITEM, NAV_ITEMS } from "./nav-items";
 import { ThemeToggle } from "./theme-toggle";
 import { LogoutButton } from "./logout-button";
 
-export function Sidebar({ projectName }: { projectName: string }) {
+export function Sidebar({
+  projectName,
+  showBackend,
+}: {
+  projectName: string;
+  showBackend: boolean;
+}) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -46,7 +52,7 @@ export function Sidebar({ projectName }: { projectName: string }) {
       </div>
 
       <nav aria-label="Điều hướng chính" className="flex-1 space-y-0.5 px-3 py-2">
-        {NAV_ITEMS.map((item) => {
+        {(showBackend ? [...NAV_ITEMS, BACKEND_ITEM] : NAV_ITEMS).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
             <Link
