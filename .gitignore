@@ -18,3 +18,4 @@ prisma/e2e-empty.db
 backend/.logs/
 prisma/e2e-kc.db
 tests/e2e/.keycloak-ready.json
+.next-e2e

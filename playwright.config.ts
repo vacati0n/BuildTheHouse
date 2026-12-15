@@ -14,6 +14,9 @@ const EMPTY_PORT = 3101;
 const DB_URL = `file:${join(process.cwd(), "prisma", "e2e.db").replace(/\\/g, "/")}`;
 const EMPTY_DB_URL = `file:${join(process.cwd(), "prisma", "e2e-empty.db").replace(/\\/g, "/")}`;
 
+/** Build ra .next-e2e để không giẫm lên .next của `npm run dev` đang chạy. */
+const DIST = { NEXT_DIST_DIR: ".next-e2e" };
+
 const AUTH = {
   OWNER_PASSWORD: "e2e-mat-khau",
   AUTH_SECRET: "e2e-secret-chi-dung-cho-kiem-thu-0123456789",
@@ -71,7 +74,7 @@ export default defineConfig({
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: false,
       timeout: 240_000,
-      env: { DATABASE_URL: DB_URL, ...AUTH },
+      env: { DATABASE_URL: DB_URL, ...AUTH, ...DIST },
     },
     {
       // Bản build đã có sẵn ở trên, chỉ cần chạy thêm một tiến trình nữa.
@@ -79,7 +82,7 @@ export default defineConfig({
       url: `http://localhost:${EMPTY_PORT}/login`,
       reuseExistingServer: false,
       timeout: 240_000,
-      env: { DATABASE_URL: EMPTY_DB_URL, ...AUTH },
+      env: { DATABASE_URL: EMPTY_DB_URL, ...AUTH, ...DIST },
     },
     {
       command: `npm run start -- --port ${KC_PORT}`,
@@ -87,6 +90,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 240_000,
       env: {
+        ...DIST,
         DATABASE_URL: KC_DB_URL,
         AUTH_SECRET: AUTH.AUTH_SECRET,
         NODE_ENV: AUTH.NODE_ENV,

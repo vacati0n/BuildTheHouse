@@ -139,22 +139,35 @@ test("6 — state đúng nhưng mã giả thì dừng ở bước đổi token, 
 
 // --- đăng xuất ---------------------------------------------------------------
 
-test("7 — đăng xuất xoá phiên ở máy chủ và thoát cả phiên bên Keycloak", async ({ page }) => {
+test("7 — chưa đăng xuất thì Keycloak nhớ phiên, không hỏi lại mật khẩu", async ({ page }) => {
   await loginViaKeycloak(page, "owner");
-  expect(await db.authSession.count()).toBe(1);
 
-  // Trước đã: chứng minh Keycloak ĐANG nhớ phiên này. Không có bước này thì
-  // phần kiểm tra bên dưới có thể đúng vì một lý do hoàn toàn khác — ví dụ
-  // trình duyệt vốn chẳng bao giờ giữ cookie nào cả.
-  await page.goto("/login");
-  await page.getByRole("link", { name: /Đăng nhập bằng Keycloak/ }).click();
+  // Cặp đôi với kịch bản 8. Không có bài này thì "Keycloak hỏi lại mật khẩu
+  // sau khi đăng xuất" có thể đúng vì một lý do hoàn toàn khác — ví dụ trình
+  // duyệt vốn chẳng bao giờ giữ cookie nào cả — và bài kia thành vô nghĩa.
+  //
+  // Vào thẳng /login/keycloak chứ không qua /login: trang đó tự đá chủ nhà về
+  // trang chủ, nên lúc đang đăng nhập thì ở đó chẳng có nút nào để bấm.
+  await page.goto("/login/keycloak");
   await page.waitForURL("/");
   await expect(page.locator("#username")).toHaveCount(0);
+  await expect(page.locator('[data-kpi="Đã chi"]')).toBeVisible();
+
+  // Đo được ở đây: vòng này để lại 2 dòng trong AuthSession, không phải 1.
+  // Mỗi lần quay vòng SSO mở một phiên mới, phiên cũ nằm lại cùng refresh
+  // token còn sống mà không ai thu hồi. Chưa sửa — xem DECISIONS.md.
+  expect(await db.authSession.count()).toBe(2);
+});
+
+test("8 — đăng xuất xoá phiên ở máy chủ và thoát cả phiên bên Keycloak", async ({ page }) => {
+  await loginViaKeycloak(page, "owner");
+  const phien = (await phienMoiNhat())!;
 
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await page.waitForURL(/\/login/);
 
   // Token biến mất khỏi máy chủ — không chỉ cookie trên máy người dùng.
+  expect(await db.authSession.findUnique({ where: { id: phien.id } })).toBeNull();
   expect(await db.authSession.count()).toBe(0);
 
   await page.getByRole("link", { name: /Đăng nhập bằng Keycloak/ }).click();
@@ -162,7 +175,7 @@ test("7 — đăng xuất xoá phiên ở máy chủ và thoát cả phiên bên
   await expect(page.locator("#username")).toBeVisible();
 });
 
-test("8 — vào bằng tài khoản khác thì phiên cũ không còn dùng lại được", async ({ page }) => {
+test("9 — vào bằng tài khoản khác thì phiên cũ không còn dùng lại được", async ({ page }) => {
   await loginViaKeycloak(page, "owner");
   const cu = await phienMoiNhat();
 
@@ -185,7 +198,7 @@ test("8 — vào bằng tài khoản khác thì phiên cũ không còn dùng l�
 test.describe("làm mới token", () => {
   test.skip(!kc.backendUrl, "gateway .NET không chạy — bỏ qua phần gọi backend");
 
-  test("9 — token hết hạn: hai lệnh gọi song song chỉ làm mới một lần, phiên vẫn sống", async ({
+  test("10 — token hết hạn: hai lệnh gọi song song chỉ làm mới một lần, phiên vẫn sống", async ({
     page,
   }) => {
     await loginViaKeycloak(page, "owner");
@@ -228,14 +241,14 @@ test.describe("làm mới token", () => {
     expect(await db.authSession.count()).toBe(1);
   });
 
-  test("10 — refresh token hỏng hẳn thì phiên bị dọn và trang nói rõ phải đăng nhập lại", async ({
+  test("11 — refresh token hỏng hẳn thì phiên bị dọn và trang nói rõ phải đăng nhập lại", async ({
     page,
   }) => {
     await loginViaKeycloak(page, "owner");
     const phien = (await phienMoiNhat())!;
 
     // Token hết hạn VÀ refresh token là rác: đây là phiên chết thật, khác hẳn
-    // kịch bản 9. Lúc này xoá phiên mới là hành vi đúng.
+    // kịch bản 10. Lúc này xoá phiên mới là hành vi đúng.
     await db.authSession.update({
       where: { id: phien.id },
       data: { expiresAt: new Date(0), refreshToken: "refresh-token-da-hong" },

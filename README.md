@@ -48,7 +48,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `npm run build` / `npm start` | Build và chạy bản production |
 | `npm run typecheck` | Kiểm tra TypeScript |
 | `npm test` | Chạy unit test (Vitest) |
-| `npm run e2e` | Chạy kiểm thử đầu-cuối (Playwright): 7 kịch bản mục 9, tiếp cận AA, trạng thái rỗng |
+| `npm run e2e` | Chạy kiểm thử đầu-cuối (Playwright): 7 kịch bản mục 9, tiếp cận AA, trạng thái rỗng, luồng Keycloak |
 | `npm run perf` | Đo tốc độ với 5.000 khoản chi (ngưỡng 1 giây) |
 | `npm run db:push` | Đồng bộ schema Prisma vào SQLite |
 | `npm run db:seed` | Nạp dữ liệu từ `seed-data.json` |
@@ -80,28 +80,45 @@ tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và s
 ## Kiểm thử
 
 ```
-npm test        # 159 unit test — mọi quy tắc tính tiền
-npm run e2e     # 42 kiểm thử đầu-cuối trên trình duyệt thật
+npm test        # 188 unit test — quy tắc tính tiền, PKCE, làm mới token
+npm run e2e     # 53 kiểm thử đầu-cuối trên trình duyệt thật
 npm run perf    # đo tốc độ với 5.000 khoản chi
 ```
 
 `npm test` tự dựng SQLite tạm rồi nạp seed, không đụng `dev.db`.
 
-`npm run e2e` tự `next build` rồi chạy **hai** máy chủ: cổng 3100 với dữ liệu seed
-(7 kịch bản mục 9 + quét tiếp cận AA sáng/tối + bàn phím) và cổng 3101 với một
-dự án trống (trạng thái rỗng). Cả hai dùng database riêng, không đụng `dev.db`.
+`npm run e2e` tự `next build` rồi chạy **ba** máy chủ, mỗi máy một database
+riêng, không máy nào đụng `dev.db`:
+
+| Cổng | Dữ liệu | Kiểm cái gì |
+|---|---|---|
+| 3100 | seed đầy đủ | 7 kịch bản mục 9 + tiếp cận AA sáng/tối + bàn phím |
+| 3101 | dự án trống | trạng thái rỗng |
+| 3102 | seed đầy đủ | luồng đăng nhập Keycloak |
 
 Lần đầu cần tải trình duyệt: `npx playwright install chromium`.
 
-**Tắt `npm run dev` trước khi chạy `npm run e2e`.** Cả hai cùng ghi vào thư mục
-`.next`, chạy song song thì bản dev bị lẫn với bản build và trang đổ lỗi 500
-kiểu `Cannot read properties of undefined (reading 'call')`. Gặp lỗi đó thì:
+Bản build của kiểm thử nằm ở `.next-e2e`, tách khỏi `.next` của `npm run dev`,
+nên **chạy e2e không cần tắt dev server**.
 
-```powershell
-Remove-Item -Recurse -Force .next
+### Riêng bộ Keycloak (cổng 3102)
+
+```
+npx playwright test --project=keycloak
 ```
 
-rồi chạy lại `npm run dev`.
+Bộ này cần hạ tầng thật, và tự bỏ qua kèm lý do nếu thiếu — không báo đỏ:
+
+- Keycloak chạy ở `localhost:8080` — `cd backend/infra && docker compose up -d`
+- `backend/infra/.env` có `DEV_OWNER_PASSWORD` và `DEV_VIEWER_PASSWORD`
+  (mật khẩu sinh ngẫu nhiên mỗi máy, không commit, nên bộ test đọc từ đó chứ
+  không bao giờ đoán)
+- Hai kịch bản làm mới token cần thêm gateway .NET ở `localhost:8000`
+  (`bash backend/run-dev.sh`); không có thì riêng hai bài đó được bỏ qua.
+
+Lần chạy đầu tự thêm cổng 3102 vào redirect URI của client `xaynha-web` qua
+Admin API. Không có bước đó, Keycloak nào đã dựng từ trước sẽ từ chối với
+`Invalid parameter: redirect_uri`.
 
 ## Trợ lý ghi chi (/chat)
 

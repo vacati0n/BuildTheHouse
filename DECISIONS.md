@@ -471,11 +471,74 @@ web không ra quyết định nào dựa trên token ngoài việc hiển thị 
 
 ### Kiểm thử: cái gì có, cái gì không
 
-Có: 18 bài đơn vị cho ánh xạ vai trò, PKCE và dựng địa chỉ chuyển hướng — phần
-lớn kiểm thứ **không** được xảy ra (vai trò lạ không được vào, `code_challenge`
-không bao giờ là `plain`, verifier không lọt vào địa chỉ gửi qua trình duyệt).
+Ba lớp, cố ý xếp theo thứ tự "chạy được ở đâu":
 
-Không có: kiểm thử tự động cho luồng đăng nhập Keycloak đầu-cuối. Nó cần một
-container Keycloak trong lúc chạy test. Luồng này đã chạy tay trên trình duyệt
-cho cả `chunha` và `khach`, gồm cả đăng xuất và làm mới token, nhưng chạy tay
-thì không chặn được lỗi quay lại sau này.
+**Đơn vị, không cần gì cả** (`tests/unit/oidc.test.ts`, `oidc-session.test.ts`).
+18 bài cho ánh xạ vai trò, PKCE và dựng địa chỉ chuyển hướng, phần lớn kiểm thứ
+**không** được xảy ra: vai trò lạ không được vào, `code_challenge` không bao giờ
+là `plain`, verifier không lọt vào địa chỉ gửi qua trình duyệt. Thêm 11 bài cho
+việc làm mới token.
+
+**Đầu-cuối không cần Keycloak** (`scenarios`, `a11y`, `empty`). Chạy với
+`KEYCLOAK_ISSUER` để trống, tức là đi đường mật khẩu. Đây là lý do đường mật
+khẩu không phải lối thoát hiểm mục rỗng: nó được kiểm ở mỗi lần chạy.
+
+**Đầu-cuối có Keycloak thật** (`tests/e2e/keycloak.spec.ts`). Máy chủ thứ ba,
+cổng 3102, database riêng, là chỗ duy nhất BẬT OIDC.
+
+### Bộ Keycloak tự bỏ qua, không báo đỏ
+
+Bộ này cần Docker với Keycloak đang chạy và mật khẩu trong `backend/infra/.env`.
+Thiếu bất cứ thứ gì, cả nhóm tự bỏ qua kèm lý do đọc được, chứ không báo đỏ.
+
+Vì một bài kiểm thử đỏ vì máy chưa chạy Docker sẽ bị người ta học cách phớt lờ
+— rồi phớt lờ luôn cả lúc nó đỏ thật. Màu đỏ chỉ nên dành cho "code hỏng".
+
+`tests/e2e/keycloak-env.ts` chỉ *đọc* và *dò*, không bao giờ đặt mật khẩu mặc
+định. Mật khẩu hai tài khoản thử sinh ngẫu nhiên mỗi máy, nên đoán bừa thì được
+một bộ test đỏ vì lý do chẳng liên quan gì tới code.
+
+Nó còn vá sống client `xaynha-web` qua Admin API để thêm cổng 3102. File realm
+đã khai cổng đó, nhưng realm chỉ được nhập một lần lúc container sinh ra: máy
+nào chạy Keycloak từ trước khi có bộ test này thì Keycloak từ chối với `Invalid
+parameter: redirect_uri` — một câu không nói gì về nguyên nhân thật.
+
+### Bài quan trọng nhất là bài về lỗi đua tranh
+
+Kịch bản 10 ép token hết hạn rồi tải trang gọi hai API song song, đòi **cả hai**
+cùng ra số và phiên phải còn sống. Đó đúng là tình huống đã làm hỏng phiên của
+người dùng (xem *Làm mới token: gộp các lần trùng nhau*).
+
+Bài đơn vị tương ứng đã được thử bằng cách gỡ cơ chế ra: gỡ xong thì 3 bài đỏ.
+Một bài kiểm thử chưa bao giờ đỏ được thì chưa biết nó có bắt được gì không.
+
+### Kịch bản 7 và 8 đi thành cặp
+
+7 chứng minh Keycloak **đang** nhớ phiên (vào lại không bị hỏi mật khẩu), 8
+chứng minh sau khi đăng xuất thì **không** còn nhớ. Thiếu bài 7 thì bài 8 có
+thể xanh vì một lý do hoàn toàn khác — ví dụ trình duyệt vốn chẳng giữ cookie
+nào — và lúc đó nó không còn kiểm cái gì nữa.
+
+### Chưa sửa: phiên mồ côi khi quay vòng SSO
+
+Kịch bản 7 đo được: đang đăng nhập mà đi lại `/login/keycloak` thì Keycloak trả
+về ngay (nó còn nhớ phiên), `createAuthSession` mở **một dòng mới**, và dòng cũ
+nằm lại trong `AuthSession` cùng refresh token còn sống. Không ai dọn, không ai
+thu hồi.
+
+Hiện chưa nguy hiểm: cookie chỉ trỏ tới dòng mới nên không ai dùng được dòng
+cũ qua giao diện. Nhưng đó là một bí mật còn hiệu lực nằm trong database quá
+thời gian cần thiết, và bảng sẽ phình dần. Chỗ sửa là `createAuthSession` hoặc
+`startSession`: dọn phiên cũ của cùng người trước khi mở phiên mới.
+
+Để lại đây chứ không sửa vội, vì nó nằm trong `lib/auth.ts` — vùng đang có
+người sửa cho luồng đăng ký.
+
+### Kiểm thử build ra thư mục riêng
+
+`next dev` và `next build` cùng ghi vào `.next`. Chạy e2e trong lúc dev server
+đang bật thì hai bên giẫm lên nhau và trang đổ lỗi 500 kiểu `Cannot read
+properties of undefined`.
+
+Cách cũ là dặn nhau "nhớ tắt dev trước". Lời dặn thì có ngày quên, nên nay
+Playwright đặt `NEXT_DIST_DIR=.next-e2e` và hai bên không còn chung thư mục.
