@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -11,12 +11,21 @@ const FOCUSABLE =
  * Khoá tiêu điểm trong hộp thoại, đóng bằng Esc, khoá cuộn nền, và trả tiêu điểm
  * về chỗ cũ khi đóng. Tách riêng để Drawer và hộp Nhập nhanh dùng chung một cách
  * cư xử — trước đó hộp Nhập nhanh không đóng được bằng Esc.
+ *
+ * `onClose` được giữ trong ref: nơi gọi thường truyền một hàm viết thẳng tại chỗ
+ * (`onClose={() => setOpen(false)}`), nên nó đổi danh tính mỗi lần render. Nếu
+ * đưa thẳng vào mảng phụ thuộc thì effect gỡ rồi gắn lại listener sau MỖI lần
+ * render, và lần dọn dẹp nào cũng trả tiêu điểm về nút cũ — tiêu điểm bị giật ra
+ * khỏi hộp thoại, có lúc nuốt luôn phím Esc.
  */
 export function useModalKeys(
   open: boolean,
   panelRef: RefObject<HTMLElement | null>,
   onClose: () => void,
 ): void {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
 
@@ -26,7 +35,7 @@ export function useModalKeys(
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -54,5 +63,5 @@ export function useModalKeys(
       document.body.style.overflow = overflow;
       prev?.focus?.();
     };
-  }, [open, panelRef, onClose]);
+  }, [open, panelRef]);
 }

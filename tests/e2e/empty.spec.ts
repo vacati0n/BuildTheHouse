@@ -13,6 +13,7 @@ import { loginAsOwner } from "./helpers";
 const PAGES = [
   ["Tổng quan", "/"],
   ["Sổ chi", "/expenses"],
+  ["Trợ lý ghi chi", "/chat"],
   ["Hạng mục", "/categories"],
   ["Hợp đồng", "/contracts"],
   ["Công nợ", "/debts"],

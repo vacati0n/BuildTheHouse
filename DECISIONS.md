@@ -309,3 +309,64 @@ mở app đi tìm cái bộ lọc không tồn tại. Giờ `ExpenseTable` nhậ
 lần mở trang (đọc snapshot + dựng index + tính mọi chỉ số), lấy lần **chậm
 nhất** trong 5 lần — người dùng cảm nhận lần chậm nhất. Kết quả: ~240 ms, ngưỡng
 1.000 ms. Không cần cache, nên cũng không có cache nào có thể trả về số cũ.
+
+## Trợ lý ghi chi (/chat)
+
+### Bot chỉ ĐỀ NGHỊ, người dùng mới là người ghi
+Mục 7 đặt "đúng số là ưu tiên số 1". Một mô hình ngôn ngữ ghi thẳng vào sổ thì
+mâu thuẫn với chính điều đó: nó nghe nhầm một lần là sổ sai, mà sổ sai thì cả
+dashboard, dự báo và công nợ sai theo. Nên luồng là **nhắn → thẻ xác nhận →
+bấm Lưu**. Thẻ sửa được mọi ô, và trên màn hình ghi rõ "chưa có gì vào sổ cả".
+
+### Hai lượt, parser trước Claude sau
+Bộ phân tích ở `lib/parse/` đã làm được phần lớn việc: nó hiểu "1tr1", "450k",
+"chưa trả", "tạm tính", và đoán hạng mục từ 307 từ khoá học từ chính sổ chi của
+nhà này. Gọi Claude cho những câu ấy là trả tiền cho một việc đã xong, chậm hơn,
+và mất mạng là tịt.
+
+Nên `lib/chat/understand.ts` chạy parser trước. Chỉ khi parser **không chắc** —
+thiếu số tiền, hoặc không đoán ra hạng mục — mới gọi Claude. Không có khoá API
+thì app vẫn chạy, chỉ kém thông minh hơn, và nói thẳng điều đó ra màn hình thay
+vì báo lỗi.
+
+Phần quan trọng nhất của lượt 1 không phải "hiểu được nhiều" mà là **biết lúc
+nào mình không hiểu**: `fullyUnderstood()` đòi có cả số tiền lẫn hạng mục, còn
+`looksConversational()` chặn câu hỏi han trước khi parser kịp ghép bừa thành
+khoản chi.
+
+### Structured output thay vì để model tự viết JSON
+`client.messages.parse()` + `zodOutputFormat` ép phản hồi đúng schema, nên không
+có bước "đoán xem model trả về gì". Dùng `claude-opus-5-5`; `effort: "low"` vì
+rút trích một câu ngắn là việc nhẹ. Danh sách 76 hạng mục nằm trong system
+prompt và được `cache_control` — nó không đổi giữa các lượt.
+
+### Câu trả lời của model vẫn bị kiểm lại (`lib/chat/map-draft.ts`)
+Đúng schema không có nghĩa là đúng. `toDraft()` là chốt chặn:
+
+- Số tiền phải là **số nguyên dương** dưới 1.000 tỷ. Gặp số thực, số âm, `NaN`
+  hay số vô lý thì **bỏ trống** chứ không làm tròn — thà bắt gõ lại còn hơn ghi
+  sai. Bỏ trống thì khoản đó thành "chưa có giá", tức là không cộng vào tổng nào.
+- Mã hạng mục phải có thật; mã lạ thì để trống cho người dùng chọn.
+- Nhà cung cấp chỉ nối với tên **đã có trong sổ**, không tự tạo mới: một cái tên
+  gõ sai sẽ đẻ ra nhà cung cấp rác và làm công nợ sai.
+- Ngày sai định dạng thì bỏ, không đoán.
+
+Tách thành module riêng (không import SDK) nên test được mà không cần mạng —
+13 trong 28 test của trợ lý nhắm vào đúng chốt chặn này.
+
+### Thẻ đi qua ranh giới server/client mang số tiền dạng CHUỖI
+`bigint` không qua được ranh giới ấy của Next.js, và chuyển qua `number` thì mở
+đường cho số thực. Nên `ChatDraft.amount` là chuỗi chữ số, đổi về `bigint` ngay
+khi dùng.
+
+### Kiểm thử đầu-cuối chạy không có khoá API
+Máy chủ E2E không nhận `ANTHROPIC_API_KEY`, nên `/chat` chỉ chạy lượt parser —
+tất định, không tốn tiền, không phụ thuộc mạng. Kịch bản 8 kiểm đúng hai điều
+quan trọng nhất: chưa bấm Lưu thì Đã chi không đổi, và bấm rồi thì tăng đúng số.
+Kịch bản 8b kiểm bot **không bịa** khi không hiểu câu.
+
+### `useModalKeys` giữ `onClose` trong ref
+Nơi gọi truyền hàm viết thẳng tại chỗ nên nó đổi danh tính mỗi lần render; để
+trong mảng phụ thuộc thì effect gỡ rồi gắn lại listener sau mỗi render, và mỗi
+lần dọn dẹp lại trả tiêu điểm về nút cũ. Tiêu điểm bị giật ra khỏi hộp thoại và
+có lúc nuốt luôn phím Esc — kiểm thử bàn phím chập chờn vì chuyện này.

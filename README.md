@@ -62,6 +62,7 @@ lib/
   finance/           Toàn bộ công thức tính tiền (TypeScript thuần, không dính UI)
   parse/             Bộ đọc "Nhập nhanh" và các định dạng tiền tiếng Việt
   actions/           Server Action: mọi thao tác ghi dữ liệu
+lib/chat/            Trợ lý ghi chi: parser trước, Claude sau
 lib/excel/           Xuất và đọc file Excel 4 tab
 prisma/              Schema và script nạp dữ liệu
 public/              Manifest PWA, icon, service worker, trang offline
@@ -75,8 +76,8 @@ tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và s
 ## Kiểm thử
 
 ```
-npm test        # 131 unit test — mọi quy tắc tính tiền
-npm run e2e     # 37 kiểm thử đầu-cuối trên trình duyệt thật
+npm test        # 159 unit test — mọi quy tắc tính tiền
+npm run e2e     # 42 kiểm thử đầu-cuối trên trình duyệt thật
 npm run perf    # đo tốc độ với 5.000 khoản chi
 ```
 
@@ -87,6 +88,34 @@ npm run perf    # đo tốc độ với 5.000 khoản chi
 dự án trống (trạng thái rỗng). Cả hai dùng database riêng, không đụng `dev.db`.
 
 Lần đầu cần tải trình duyệt: `npx playwright install chromium`.
+
+## Trợ lý ghi chi (/chat)
+
+Nhắn cho bot bạn vừa chi gì, nó đọc ra thẻ xác nhận, bạn sửa rồi bấm **Lưu** thì
+mới vào sổ. Bot **không bao giờ tự ghi**.
+
+Bot hiểu câu qua hai lượt:
+
+1. **Bộ phân tích sẵn có** — miễn phí, chạy offline, kết quả luôn giống nhau.
+   Hiểu được `"đèn ốp trần 2.500.000"`, `"450k"`, `"1tr1"`, `"5 triệu"`,
+   `"chưa trả"`, `"tạm tính"`, `"cọc"`, `"chưa có giá"`, và đoán hạng mục từ
+   307 từ khoá học được từ sổ chi thật.
+2. **Claude** — chỉ gọi khi lượt 1 không hiểu, ví dụ `"hôm qua trả anh Tuấn
+   tiền sơn 5 triệu, còn nợ 2 triệu nữa"`.
+
+Lượt 2 cần khoá API, đặt trong `.env`:
+
+```
+ANTHROPIC_API_KEY="sk-ant-..."
+```
+
+Lấy khoá ở [console.anthropic.com](https://console.anthropic.com). **Để trống
+vẫn dùng được** — bot chạy bằng lượt 1, chỉ là không đối đáp được; màn hình nói
+rõ điều đó.
+
+Dù đi đường nào, số tiền Claude đọc ra cũng bị kiểm lại trước khi lên thẻ: số
+không phải số nguyên dương hợp lý thì bỏ trống, mã hạng mục lạ thì để bạn chọn,
+tên nhà cung cấp chưa có trong sổ thì không tự tạo mới.
 
 ## Sao lưu
 
@@ -116,3 +145,7 @@ phía máy chủ. Thu hồi link thì người đang mở mất quyền ngay ở
 - [x] Bước 6 — Kế hoạch mua + chống tính trùng
 - [x] Bước 7 — Import/Export, PDF, PWA, link chia sẻ, backup
 - [x] Bước 8 — E2E, accessibility, trạng thái rỗng, hiệu năng
+
+Ngoài lộ trình:
+
+- [x] Trợ lý ghi chi `/chat` — trò chuyện để ghi khoản chi

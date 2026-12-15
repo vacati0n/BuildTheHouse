@@ -267,3 +267,55 @@ test("7 — link chia sẻ chỉ xem: thấy dashboard, không có nút sửa", 
   await page.goto("/settings");
   await expect(page.getByText("Chỉ chủ nhà mở được trang này")).toBeVisible();
 });
+
+// --- 8 (ngoài mục 9) ----------------------------------------------------------
+
+test("8 — trợ lý: nhắn một câu, xác nhận rồi mới vào sổ", async ({ page }) => {
+  const before = await kpiValue(page, "Đã chi");
+
+  await page.goto("/chat");
+  const box = page.getByLabel("Nhắn cho trợ lý");
+  await box.fill("đèn ốp trần phòng khách 2.500.000");
+  await box.press("Enter");
+
+  // Bot đọc ra thẻ xác nhận — và nói rõ là chưa ghi gì.
+  const card = page.getByRole("region", { name: "Khoản chi chờ xác nhận" });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("chưa có gì vào sổ cả")).toBeVisible();
+  await expect(card.getByText("2.500.000 ₫").first()).toBeVisible();
+
+  // Chưa bấm Lưu thì Đã chi phải y nguyên.
+  await page.goto("/");
+  expect(await kpiValue(page, "Đã chi")).toBe(before);
+
+  // Nhắn lại rồi lưu.
+  await page.goto("/chat");
+  const box2 = page.getByLabel("Nhắn cho trợ lý");
+  await box2.fill("đèn ốp trần phòng khách 2.500.000");
+  await box2.press("Enter");
+  await expect(page.getByRole("button", { name: /^Lưu khoản này$/ })).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole("button", { name: /^Lưu khoản này$/ }).click();
+  await expect(page.getByText(/Ghi xong .* vào sổ rồi/)).toBeVisible({ timeout: 20_000 });
+
+  await page.goto("/");
+  expect(await kpiValue(page, "Đã chi")).toBe(before + 2_500_000n);
+});
+
+test("8b — trợ lý không bịa: câu không hiểu thì không tạo khoản nào", async ({ page }) => {
+  const before = await kpiValue(page, "Đã chi");
+
+  await page.goto("/chat");
+  const box = page.getByLabel("Nhắn cho trợ lý");
+  await box.fill("mình còn bao nhiêu tiền?");
+  await box.press("Enter");
+
+  // Không có API key trong môi trường kiểm thử, nên bot phải nói thật là chưa
+  // hiểu, chứ không được đoán bừa ra một khoản chi.
+  await expect(page.getByText(/chưa hiểu/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Khoản chi chờ xác nhận" })).toHaveCount(0);
+
+  await page.goto("/");
+  expect(await kpiValue(page, "Đã chi")).toBe(before);
+});

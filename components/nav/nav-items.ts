@@ -4,6 +4,7 @@ export type NavItem = { href: string; label: string; short: string; icon: string
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Tổng quan", short: "Tổng quan", icon: "◧" },
   { href: "/expenses", label: "Sổ chi", short: "Sổ chi", icon: "☰" },
+  { href: "/chat", label: "Trợ lý ghi chi", short: "Trợ lý", icon: "◍" },
   { href: "/categories", label: "Hạng mục", short: "Hạng mục", icon: "◳" },
   { href: "/contracts", label: "Hợp đồng", short: "Hợp đồng", icon: "⬡" },
   { href: "/debts", label: "Công nợ", short: "Công nợ", icon: "⬒" },
@@ -12,4 +13,4 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/settings", label: "Cài đặt", short: "Cài đặt", icon: "⚙" },
 ];
 
-export const MOBILE_TABS = ["/", "/expenses", "/categories", "/debts", "/plan"];
+export const MOBILE_TABS = ["/", "/expenses", "/chat", "/debts", "/plan"];

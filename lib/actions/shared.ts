@@ -14,6 +14,7 @@ export function fail(error: unknown): ActionResult<never> {
 const PAGES = [
   "/",
   "/expenses",
+  "/chat",
   "/categories",
   "/contracts",
   "/debts",
