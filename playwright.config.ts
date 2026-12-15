@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { join } from "node:path";
+import { KC_BASE, KC_DB_URL, KC_PORT } from "./tests/e2e/keycloak-env";
 
 /**
  * E2E cho 7 kịch bản ở mục 9.
@@ -46,7 +47,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: "**/empty.spec.ts",
+      testIgnore: ["**/empty.spec.ts", "**/keycloak.spec.ts"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
@@ -54,6 +55,13 @@ export default defineConfig({
       name: "empty",
       testMatch: "**/empty.spec.ts",
       use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${EMPTY_PORT}` },
+    },
+    {
+      // Luồng Keycloak: máy chủ riêng, database riêng, và BẬT OIDC — ngược hẳn
+      // với hai dự án trên. Tự bỏ qua khi không có Keycloak chạy.
+      name: "keycloak",
+      testMatch: "**/keycloak.spec.ts",
+      use: { ...devices["Desktop Chrome"], baseURL: KC_BASE },
     },
   ],
 
@@ -72,6 +80,23 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 240_000,
       env: { DATABASE_URL: EMPTY_DB_URL, ...AUTH },
+    },
+    {
+      command: `npm run start -- --port ${KC_PORT}`,
+      url: `${KC_BASE}/login`,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      env: {
+        DATABASE_URL: KC_DB_URL,
+        AUTH_SECRET: AUTH.AUTH_SECRET,
+        NODE_ENV: AUTH.NODE_ENV,
+        // Không đặt OWNER_PASSWORD: máy chủ này chỉ có một cửa vào là Keycloak.
+        // Để trống luôn là cách kiểm luôn rằng cửa kia đã đóng thật.
+        APP_URL: KC_BASE,
+        KEYCLOAK_ISSUER: "http://localhost:8080/realms/xaynha",
+        KEYCLOAK_CLIENT_ID: "xaynha-web",
+        BACKEND_URL: "http://localhost:8000",
+      },
     },
   ],
 });
