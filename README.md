@@ -67,6 +67,7 @@ lib/
   parse/             Bộ đọc "Nhập nhanh" và các định dạng tiền tiếng Việt
   actions/           Server Action: mọi thao tác ghi dữ liệu
 lib/chat/            Trợ lý ghi chi: parser trước, Claude sau
+lib/receipt/         Đọc ảnh biên lai chuyển khoản (không dính UI)
 lib/excel/           Xuất và đọc file Excel 4 tab
 prisma/              Schema và script nạp dữ liệu
 public/              Manifest PWA, icon, service worker, trang offline
@@ -147,6 +148,34 @@ rõ điều đó.
 Dù đi đường nào, số tiền Claude đọc ra cũng bị kiểm lại trước khi lên thẻ: số
 không phải số nguyên dương hợp lý thì bỏ trống, mã hạng mục lạ thì để bạn chọn,
 tên nhà cung cấp chưa có trong sổ thì không tự tạo mới.
+
+## Ảnh biên lai chuyển khoản
+
+Bấm nút **+** nổi → **Tải ảnh biên lai chuyển khoản**. App đọc **số tiền** và
+**nội dung chuyển khoản** trên ảnh, đoán hạng mục từ nội dung đó, rồi hiện popup
+cho bạn soát. **Không có gì vào sổ trước khi bạn bấm Lưu.**
+
+- Nội dung rõ (`"CK tien son nha anh Tuan"`) → popup hiện sẵn hạng mục.
+- Nội dung chung chung (`"CHUYEN TIEN"`, `"IBFT"`, mã giao dịch) → popup bắt
+  bạn tự chọn hạng mục. **Số tiền thì luôn tự điền**, vì số trên biên lai là
+  thứ đọc chắc chắn nhất. Đọc không ra thì để trống và nói thẳng — không đoán.
+
+**Ảnh của bạn đi đâu.** Ảnh được **gửi tới Claude (Anthropic)** để đọc. Ảnh
+chuyển khoản thường có số tài khoản, tên thật và số dư, nên màn hình nói rõ
+điều này **trước khi gửi** và chờ bạn bấm nút, chứ không gửi ngay lúc chọn ảnh.
+
+**App không lưu ảnh**: đọc xong là bỏ, không ghi xuống đĩa, không vào database,
+không ghi vào log. Chỉ gửi đúng tấm ảnh bạn chọn. App cũng không hỏi model về
+số tài khoản, tên người hay số dư — chỉ hỏi số tiền, nội dung và ngày. Nội dung
+chuyển khoản nguyên văn được lưu vào ô ghi chú của khoản chi để sau này còn lần
+ra giao dịch trong app ngân hàng.
+
+Nhận JPG, PNG, WEBP, GIF, tối đa **5 MB**. Kiểu tệp đọc từ byte thật chứ không
+tin đuôi tệp; đuôi khai một đằng nội dung một nẻo thì không gửi đi.
+
+Cần `ANTHROPIC_API_KEY` trong `.env` (cùng khoá với trợ lý `/chat`). **Để trống
+thì tính năng này không chạy** — hộp thoại nói rõ thiếu khoá, phần còn lại của
+sổ vẫn bình thường, nhập tay bằng **Nhập nhanh**.
 
 ## Sao lưu
 

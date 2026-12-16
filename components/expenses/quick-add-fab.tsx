@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { QuickAddDialog } from "./quick-add-dialog";
+import { ReceiptDialog } from "./receipt-dialog";
 import type { RefData } from "@/lib/dto";
 
 /**
@@ -20,10 +21,14 @@ const HIDE_FAB_ON = ["/chat"];
 export function QuickAddFab() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // Đọc ảnh biên lai đi chung đường với nút này, nhưng là hộp thoại riêng:
+  // phần đọc ảnh nằm trong `lib/receipt/` và không biết gì về nút nào gọi nó,
+  // nên đợt sau trang trợ lý cắm vào cũng không phải đụng tới đây.
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [refData, setRefData] = useState<RefData | null>(null);
 
   useEffect(() => {
-    if (!open || refData) return;
+    if ((!open && !receiptOpen) || refData) return;
     let cancelled = false;
     void fetch("/api/ref-data")
       .then((r) => r.json() as Promise<RefData>)
@@ -33,7 +38,7 @@ export function QuickAddFab() {
     return () => {
       cancelled = true;
     };
-  }, [open, refData]);
+  }, [open, receiptOpen, refData]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -68,7 +73,17 @@ export function QuickAddFab() {
         </button>
       )}
       {open ? (
-        <QuickAddDialog refData={refData} onClose={() => setOpen(false)} />
+        <QuickAddDialog
+          refData={refData}
+          onClose={() => setOpen(false)}
+          onPickReceipt={() => {
+            setOpen(false);
+            setReceiptOpen(true);
+          }}
+        />
+      ) : null}
+      {receiptOpen ? (
+        <ReceiptDialog refData={refData} onClose={() => setReceiptOpen(false)} />
       ) : null}
     </>
   );

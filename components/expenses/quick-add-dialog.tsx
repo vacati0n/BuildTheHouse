@@ -25,9 +25,12 @@ type Row = ParsedLine & { amountText: string; vendorId: string | null; keep: boo
 export function QuickAddDialog({
   refData,
   onClose,
+  onPickReceipt,
 }: {
   refData: RefData | null;
   onClose: () => void;
+  /** Có thì hiện lối rẽ sang đọc ảnh biên lai. Vắng thì màn hình như cũ. */
+  onPickReceipt?: () => void;
 }) {
   const { pending, error, setError, run } = useAction();
   const [text, setText] = useState("");
@@ -134,6 +137,17 @@ export function QuickAddDialog({
               </p>
               {!refData ? (
                 <p className="mt-2 text-xs text-muted">Đang tải danh sách hạng mục…</p>
+              ) : null}
+              {onPickReceipt ? (
+                <div className="mt-4 border-t border-border pt-4">
+                  <Button variant="secondary" onClick={onPickReceipt}>
+                    Tải ảnh biên lai chuyển khoản
+                  </Button>
+                  <p className="mt-2 text-xs text-muted">
+                    App đọc số tiền và nội dung chuyển khoản trên ảnh, bạn duyệt rồi mới vào sổ.
+                    Ảnh được gửi tới Claude để đọc và không được lưu lại.
+                  </p>
+                </div>
               ) : null}
             </>
           ) : (

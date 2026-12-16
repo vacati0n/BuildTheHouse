@@ -777,3 +777,107 @@ model thì tốn thêm một lượt gọi API cho *mọi* câu; chưa đáng.
 
 ## Đọc ảnh biên lai chuyển khoản
 
+### Đọc xong bỏ ảnh, không lưu — và nói thẳng điều đó trước khi gửi
+
+Ảnh chuyển khoản không phải "một tấm ảnh". Nó mang **số tài khoản, tên thật của
+cả hai bên, số dư còn lại và mã giao dịch** — của chủ nhà lẫn của người nhận
+tiền, người chưa bao giờ đồng ý gì với app này. Gửi nó lên API là đẩy ngần ấy
+thứ ra khỏi máy.
+
+Vì vậy đợt này chốt ba điều:
+
+1. **Không ghi ảnh xuống đĩa, không vào database.** Bảng `Attachment` trong
+   `prisma/schema.prisma` vẫn còn đó nhưng **không dùng**: chủ nhà đã cân nhắc
+   và chọn không lưu. Ảnh đi thẳng từ `FormData` vào bộ nhớ, lên API, rồi hết
+   hàm. Không log nội dung ảnh, và `lib/actions/receipt.ts` **không gọi
+   `fail(e)`** — `fail` đẩy nguyên `error.message` ra màn hình, mà lỗi từ SDK
+   có thể mang theo mẩu nội dung yêu cầu; mọi lỗi được dịch sang một câu cố
+   định viết sẵn.
+2. **Màn hình nói trước khi gửi.** Chọn ảnh xong *không* gửi ngay: có một bước
+   bấm nút ở giữa, bên cạnh một đoạn chữ cỡ thường (không phải tooltip, không
+   phải chữ mờ) nói rõ ảnh sẽ được gửi tới Claude và app không giữ lại. Việc
+   một tấm biên lai rời khỏi máy phải là một lựa chọn nhìn thấy được, không
+   phải hệ quả của một cú chạm nhầm.
+3. **Hỏi model ít nhất có thể.** Schema chỉ có bốn trường: có phải biên lai
+   không, số tiền, nội dung chuyển khoản, ngày. Prompt nói thẳng **không trả
+   về** số tài khoản, tên người, số dư, mã giao dịch. Thứ không được hỏi tới
+   thì không có đường nằm lại trong sổ hay trong log.
+
+Đổi lại: không có ảnh để đối chiếu về sau. Chấp nhận — nội dung chuyển khoản
+nguyên văn được lưu vào ô ghi chú của khoản chi, đủ để lần ra giao dịch trong
+app ngân hàng khi cần.
+
+### Ảnh tải lên là dữ liệu không tin được: kiểm hai lớp, và tin byte chứ không tin đuôi
+
+`lib/receipt/validate.ts` chặn hai lần. Lớp một (`checkUpload`) chạy ở **cả
+client lẫn server** trên kiểu và dung lượng khai báo — ảnh quá khổ bị chặn ngay
+trên máy chủ nhà, không đi một vòng mạng. Lớp hai (`checkBytes`) chạy trên máy
+chủ sau khi đọc byte thật.
+
+Kiểu tệp lấy từ **mấy byte đầu** (`sniffMime`), không lấy từ dòng trình duyệt
+khai: dòng khai đó do phía người dùng đặt, muốn ghi gì cũng được. Và nếu hai
+bên lệch nhau thì **dừng**, chứ không lặng lẽ dùng kiểu thật — biên lai không
+phải chỗ để đoán già đoán non.
+
+Trần dung lượng **5 MB byte thật**. API nhận tối đa 10 MB *sau khi mã base64*,
+mà base64 phình 4/3, nên 5 MB (≈ 6,7 MB base64) còn dư chỗ. Ảnh chụp màn hình
+điện thoại hiếm khi quá 3 MB. `serverActions.bodySizeLimit` đang là 8 MB nên
+multipart của 5 MB vẫn lọt.
+
+### Phần đọc ảnh tách khỏi giao diện ngay từ đầu
+
+`lib/receipt/` không import gì từ `components/`, không biết nút nào gọi nó:
+
+- `types.ts` — kiểu dữ liệu. Tiền là **chuỗi chữ số đồng**, cùng quy ước với
+  `lib/chat/types.ts` (`bigint` không qua được ranh giới server/client).
+- `validate.ts` — hàm thuần, chạy được ở cả hai phía.
+- `read.ts` — gọi Claude, structured output, `hasClaude()` như tiền lệ đã có.
+- `to-draft.ts` — kiểm lại thứ model trả về rồi dựng thẻ xác nhận.
+
+Đợt này chỉ `components/expenses/receipt-dialog.tsx` (mở từ nút `+` nổi) dùng
+tới. Đợt sau trang trợ lý cắm vào thì gọi `readReceiptAction` rồi hiện
+`ReceiptDraft` theo kiểu của nó — không phải sửa gì trong `lib/receipt/`.
+
+### Không viết bộ đoán hạng mục thứ hai
+
+Nội dung chuyển khoản được đẩy qua đúng `parseLine` của Nhập nhanh
+(`lib/parse/quick-add.ts`), bộ đã hiểu "cọc", "tạm tính" và đoán hạng mục từ
+307 từ khoá học được từ sổ thật. Hai bộ đoán song song là hai bộ sẽ lệch nhau
+theo thời gian, và lúc đó không ai biết nên tin bộ nào.
+
+**Số tiền mà `parseLine` dò ra bị bỏ qua.** Số trên biên lai là thứ đọc chắc
+chắn nhất trong cả tấm ảnh; con số lẫn trong nội dung ("CK 2 trieu tien son")
+chỉ là chữ người ta gõ tay và có thể lệch với số thật đã chuyển.
+
+### Nội dung chung chung thì bắt chọn hạng mục, nhưng số tiền thì luôn tự điền
+
+"CHUYEN TIEN", "IBFT", mã giao dịch trơ trọi — những chữ ấy không nói lên hạng
+mục nào. Bỏ hết các chữ xuất hiện trong mọi nội dung chuyển khoản mà không còn
+gì thì coi là chung chung: diễn giải để tạm "Chuyển khoản ngân hàng" và popup
+bắt chủ nhà tự chọn hạng mục.
+
+Số tiền thì **luôn điền sẵn** kể cả trong trường hợp này — nó đọc được từ ảnh,
+không phụ thuộc vào nội dung chuyển khoản.
+
+### `effort: "medium"`, không đặt `thinking`
+
+Đọc một tấm biên lai là việc rút trích ngắn, không phải việc suy luận dài.
+`medium` (mặc định của `claude-opus-5-5`) đủ cẩn thận với dãy chữ số mà không
+bắt chủ nhà ngồi chờ. Không đặt `thinking`: trên Opus 5.5 nó luôn bật và mọi
+cấu hình khác đều bị API từ chối — `effort` là nút duy nhất.
+
+Không đặt `cache_control`: prompt hệ thống ở đây ngắn, dưới ngưỡng tối thiểu để
+cache ăn, nên thêm vào chỉ là trang trí. (`lib/chat/claude-pass.ts` cache được
+vì nó gửi kèm cả bảng hạng mục.)
+
+### Chỗ hụt đã biết: cờ "cọc" không bắt được nội dung viết không dấu
+
+`DEPOSIT_RE` trong `lib/parse/quick-add.ts` đòi chữ "cọc" **có dấu**, mà nội
+dung chuyển khoản ngân hàng gần như luôn viết không dấu ("coc tien son"). Hạng
+mục vẫn đoán được (bộ đoán có bỏ dấu), riêng cờ "cọc" thì chủ nhà tự bật trong
+popup.
+
+Không vá bằng một regex thứ hai đặt trong `lib/receipt/`: đó đúng là cái bẫy
+"hai bộ đoán song song" vừa tránh ở trên. Chỗ sửa đúng là làm `DEPOSIT_RE` và
+`UNPAID_RE` bỏ dấu, và sửa ở đó thì Nhập nhanh được lợi theo — nhưng đó là đụng
+vào đường đi của một tính năng đang chạy, để một đợt riêng.
