@@ -1,5 +1,5 @@
 import { prisma, withProject } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getSessionState } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/nav/sidebar";
 import { TabBar } from "@/components/nav/tabbar";
@@ -15,8 +15,13 @@ import { backendUrl } from "@/lib/backend";
 export const dynamic = "force-dynamic";
 
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  if (!session) redirect("/login");
+  const state = await getSessionState();
+  if (state.kind === "none") redirect("/login");
+  // Đăng nhập rồi, nhưng chưa ai mời vào dự án nào. KHÔNG đẩy về `/login`:
+  // họ vừa đăng nhập đúng xong, đăng nhập lại cũng ra đúng chỗ này, và màn
+  // hình đăng nhập không nói được họ đang thiếu cái gì. Xem `/chua-co-du-an`.
+  if (state.kind === "no-project") redirect("/chua-co-du-an");
+  const session = state.session;
 
   // Ngữ cảnh mở tại đây chỉ bao đúng lời gọi này. Phần render của `children`
   // chạy trong ngữ cảnh async khác nên KHÔNG thừa hưởng — mỗi trang tự mở lấy

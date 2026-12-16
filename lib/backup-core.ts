@@ -39,6 +39,15 @@ export type TableName = (typeof TABLES)[number];
  *
  * Nên khôi phục để yên các link đang có: không xoá, không ghi đè. Chủ nhà
  * muốn đổi thì vào Cài đặt, nơi mọi thao tác đều có ghi nhật ký.
+ *
+ * `invite` thì còn không có mặt trong `TABLES` ở trên — không sao lưu, không
+ * khôi phục, không xuất ra file. Cùng một lý do như `shareLink` nhưng nặng
+ * hơn một bậc: link chia sẻ chỉ CHO XEM, còn lời mời thì CẤP QUYỀN, có khi
+ * quyền chủ nhà. Một dòng `invite` gài được vào file khôi phục là một cái
+ * `Membership` OWNER đang chờ người gài bấm vào.
+ *
+ * Mất lời mời khi khôi phục cũng chẳng mất gì: chúng sống tối đa 30 ngày và
+ * dùng một lần. Tạo lại mất năm giây.
  */
 const KHONG_KHOI_PHUC: readonly TableName[] = ["shareLink"];
 

@@ -48,6 +48,7 @@ interface Built {
   auditLogId: string;
   keywordRuleId: string;
   shareLinkId: string;
+  inviteId: string;
 }
 
 /**
@@ -116,6 +117,18 @@ async function build(db: PrismaClient, projectId: string, tag: string): Promise<
   const shareLink = await db.shareLink.create({
     data: { token: `token-${tag}`, label: `Link của ${tag}` },
   });
+  // `Invite` là model thứ 14 mang `projectId`. Nó phải có mặt ở đây vì cả bộ
+  // kiểm này chạy theo vòng lặp trên `SCOPED_MODELS`, chứ không theo một danh
+  // sách chép tay — thêm một model vào lớp bọc mà quên dựng dữ liệu cho nó thì
+  // bài kiểm đỏ ngay, đúng như thiết kế.
+  const invite = await db.invite.create({
+    data: {
+      tokenHash: `hash-moi-${tag}`,
+      role: "VIEWER",
+      label: `Mời của ${tag}`,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  });
 
   return {
     projectId,
@@ -132,6 +145,7 @@ async function build(db: PrismaClient, projectId: string, tag: string): Promise<
     auditLogId: auditLog.id,
     keywordRuleId: keywordRule.id,
     shareLinkId: shareLink.id,
+    inviteId: invite.id,
   };
 }
 
@@ -168,6 +182,7 @@ const ROW_ID: Record<string, keyof Built> = {
   AuditLog: "auditLogId",
   KeywordRule: "keywordRuleId",
   ShareLink: "shareLinkId",
+  Invite: "inviteId",
 };
 
 beforeAll(async () => {

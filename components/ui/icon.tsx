@@ -68,6 +68,16 @@ const P: Record<string, ReactNode> = {
       <path d="M8.5 20.5v-6M13 20.5v-11M17.5 20.5v-4" />
     </>
   ),
+  /* Hai người, không phải một: mục này nói về "ai được vào sổ này", nên
+     hình phải có nhiều hơn một người thì mới khác được icon tài khoản. */
+  members: (
+    <>
+      <circle cx="9.5" cy="8" r="3.3" />
+      <path d="M3.5 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2" />
+      <path d="M16 5.2a3.3 3.3 0 0 1 0 5.6" />
+      <path d="M17.8 14.9c1.7.7 2.7 2.2 2.7 4.1" />
+    </>
+  ),
   settings: (
     <>
       <path d="M3.5 7h8.5M16.5 7H20.5M3.5 12h3.5M11.5 12h9M3.5 17h10M17.5 17h3" />

@@ -1,6 +1,6 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import { requireOwner, type Session } from "@/lib/auth";
+import { requireAccount, requireOwner, type AccountHandle, type Session } from "@/lib/auth";
 import { withProject } from "@/lib/db";
 
 export type ActionResult<T = undefined> =
@@ -39,9 +39,39 @@ export async function ownerAction<T>(
   }
 }
 
+/**
+ * Khung của những action ĐI NGANG MỌI DỰ ÁN: chọn dự án, tạo dự án mới.
+ *
+ * Khác `ownerAction()` đúng một chỗ, và chỗ ấy là cả vấn đề: hàm này **KHÔNG
+ * mở `withProject`**. Nó không mở được — "liệt kê dự án của tôi" và "tạo dự án
+ * mới" không thuộc dự án nào, mà `ownerAction` thì bắt buộc phải có một
+ * `session.projectId` để mở.
+ *
+ * Nghĩa là thân hàm chạy NGOÀI lớp lọc. Mọi lời gọi `prisma.<model>` quen tay
+ * trong đó sẽ ném `MissingProjectContextError` — và đó là điều tốt, nó nhắc
+ * đúng lúc. Thân hàm chỉ được gọi những hàm trong `lib/projects.ts`, nơi từng
+ * lời gọi `unscopedPrisma` đã viết rõ ai được phép và kiểm ở đâu.
+ *
+ * Cổng quyền ở đây là `requireAccount()`, KHÔNG phải `requireOwner()`: người
+ * chưa thuộc dự án nào vẫn phải vào được (họ cần thấy màn hình "chưa có dự
+ * án"), và `requireOwner()` sẽ chặn nhầm họ. Việc nào cần thêm quyền thì tự
+ * kiểm `acc.role` trong thân hàm.
+ */
+export async function accountAction<T>(
+  fn: (account: AccountHandle) => Promise<ActionResult<T>>,
+): Promise<ActionResult<T>> {
+  try {
+    return await fn(await requireAccount());
+  } catch (e) {
+    if (e instanceof Error && typeof (e as { digest?: unknown }).digest === "string") throw e;
+    return fail(e);
+  }
+}
+
 /** Mọi trang có thể đổi số sau một thao tác ghi. */
 const PAGES = [
   "/",
+  "/du-an",
   "/expenses",
   "/chat",
   "/categories",
