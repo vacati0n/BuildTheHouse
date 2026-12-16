@@ -87,9 +87,26 @@ Apple và Google **không duyệt app thiếu** chính sách quyền riêng tư.
 điều khoản sử dụng, chính sách quyền riêng tư, và khai báo app thu thập dữ liệu
 gì.
 
-Dữ liệu chi tiêu của một gia đình là dữ liệu cá nhân. Nghị định 13/2023/NĐ-CP có
-ràng buộc về nơi lưu trữ và chuyển dữ liệu ra nước ngoài — ảnh hưởng tới việc
-chọn vùng máy chủ. Phần này cần người có chuyên môn xem, không tự quyết được.
+Dữ liệu chi tiêu của một gia đình là dữ liệu cá nhân, nên có ràng buộc về nơi
+lưu trữ và về việc chuyển dữ liệu ra nước ngoài — ảnh hưởng tới việc chọn vùng
+máy chủ và chọn nhà cung cấp danh tính.
+
+**Nghị định 13/2023/NĐ-CP, cái tên ai cũng nhắc tới, đã hết hiệu lực từ
+01/01/2026.** Khung thay thế do một agent tra cứu: Luật BVDLCN 91/2025/QH15,
+NĐ 356/2025 (bãi bỏ NĐ 13), NĐ 330/2026 về xử phạt, và NĐ 333/2026 thay
+NĐ 53/2022. Điểm khác quan trọng nhất về mặt thực hành: chuyển dữ liệu ra nước
+ngoài là **nộp hồ sơ trong 60 ngày** chứ không phải xin phép trước — tức là
+dựng thử và chạy thử không bị chặn, đồng hồ chỉ bắt đầu khi có người dùng thật.
+
+Còn một chỗ chưa ai trả lời được: Điều 19 NĐ 333/2026 buộc lưu tại Việt Nam
+email, IP đăng nhập/đăng xuất và tên tài khoản — đúng bộ dữ liệu mà một nhà
+cung cấp danh tính nắm giữ. Có hai cách đọc trái ngược về việc nghĩa vụ này là
+mặc nhiên hay chỉ khi có yêu cầu, và nguồn thứ cấp nói khác nhau. Nếu cách đọc
+nghiêm ngặt đúng thì phương án dùng nhà cung cấp nước ngoài phải thiết kế lại.
+
+Toàn bộ phần này dựa vào nguồn thứ cấp và **phải có người có chuyên môn xem**.
+Số điều của NĐ 356 các nguồn ghi khác nhau (18/19/20), nên trước khi làm hồ sơ
+thật phải đối chiếu Công báo.
 
 ### 7. App điện thoại cho đủ
 
