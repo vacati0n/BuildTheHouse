@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, withProject } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -30,16 +30,18 @@ export default async function SettingsPage() {
     );
   }
 
-  const [project, links, counts] = await Promise.all([
-    prisma.project.findFirst(),
-    prisma.shareLink.findMany({ orderBy: { createdAt: "desc" } }),
+  const [project, links, counts] = await withProject(session.projectId, () =>
     Promise.all([
-      prisma.expense.count({ where: { deletedAt: null } }),
-      prisma.item.count(),
-      prisma.planLine.count(),
-      prisma.auditLog.count(),
+      prisma.project.findFirst(),
+      prisma.shareLink.findMany({ orderBy: { createdAt: "desc" } }),
+      Promise.all([
+        prisma.expense.count({ where: { deletedAt: null } }),
+        prisma.item.count(),
+        prisma.planLine.count(),
+        prisma.auditLog.count(),
+      ]),
     ]),
-  ]);
+  );
   if (!project) throw new Error("Chưa có dự án. Chạy `npm run db:seed` trước.");
 
   const [expenses, items, planLines, audits] = counts;

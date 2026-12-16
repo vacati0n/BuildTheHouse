@@ -1,12 +1,11 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc } from "@/lib/text";
 import { readWorkbook } from "@/lib/excel/import";
 import { restoreBackup } from "@/lib/backup";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 /**
  * Nhập từ Excel (mục 6.7): BAO GIỜ cũng xem trước rồi mới ghi.
@@ -67,8 +66,7 @@ export interface ImportPreviewDto {
 const MAX_BYTES = 8 * 1024 * 1024;
 
 export async function previewExcel(form: FormData): Promise<ActionResult<ImportPreviewDto>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const file = form.get("file");
     if (!(file instanceof File)) throw new Error("Chưa chọn file");
     if (file.size === 0) throw new Error("File rỗng");
@@ -122,9 +120,7 @@ export async function previewExcel(form: FormData): Promise<ActionResult<ImportP
         })),
       },
     };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 function n(v: bigint | null): number | null {
@@ -149,8 +145,7 @@ export async function applyImport(
   preview: ImportPreviewDto,
   parts: { detail: boolean; ledger: boolean; plan: boolean },
 ): Promise<ActionResult<ApplyReport>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const report: ApplyReport = {
       groupsAdded: 0,
       itemsAdded: 0,
@@ -306,9 +301,7 @@ export async function applyImport(
 
     revalidateAll();
     return { ok: true, data: report };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 function sortOf(code: string): number {
@@ -318,8 +311,7 @@ function sortOf(code: string): number {
 
 /** Khôi phục từ file sao lưu JSON — XOÁ SẠCH dữ liệu hiện có rồi ghi lại. */
 export async function restoreFromJson(form: FormData): Promise<ActionResult<{ total: number }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const file = form.get("file");
     if (!(file instanceof File)) throw new Error("Chưa chọn file");
     if (file.size > MAX_BYTES) throw new Error("File lớn hơn 8 MB");
@@ -332,7 +324,5 @@ export async function restoreFromJson(form: FormData): Promise<ActionResult<{ to
 
     revalidateAll();
     return { ok: true, data: { total: report.total } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/db";
+import { prisma, unscopedPrisma, withProject } from "@/lib/db";
 import { startSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,9 @@ export async function GET(
   ctx: { params: Promise<{ token: string }> },
 ): Promise<NextResponse> {
   const { token } = await ctx.params;
-  const link = await prisma.shareLink.findUnique({ where: { token } });
+  // Tra token LÀ cách tìm ra dự án, nên lời gọi này cố ý không lọc theo dự án.
+  // Đây là một trong đúng hai chỗ như thế trong cả cây mã; chỗ kia ở lib/auth.ts.
+  const link = await unscopedPrisma.shareLink.findUnique({ where: { token } });
 
   if (!link || link.revokedAt) {
     return new NextResponse(EXPIRED_HTML, {
@@ -25,7 +27,10 @@ export async function GET(
     });
   }
 
-  await prisma.shareLink.update({ where: { id: link.id }, data: { lastSeen: new Date() } });
+  // Từ đây đã biết dự án, nên mọi thứ còn lại chạy trong ngữ cảnh của nó.
+  await withProject(link.projectId, () =>
+    prisma.shareLink.update({ where: { id: link.id }, data: { lastSeen: new Date() } }),
+  );
   await startSession({ role: "viewer", token });
 
   return NextResponse.redirect(new URL("/", req.nextUrl.origin));

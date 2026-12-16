@@ -2,10 +2,9 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc } from "@/lib/text";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 const Money = z.union([z.string(), z.number()]).transform((v) => {
   const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d-]/g, ""));
@@ -23,8 +22,7 @@ export async function closeVendorBook(input: {
   realTotal: string | number;
   itemId?: string | null;
 }): Promise<ActionResult<{ owed: string; replaced: number }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const realTotal = Money.parse(input.realTotal);
 
     const vendor = await prisma.vendor.findUnique({ where: { id: input.vendorId } });
@@ -99,9 +97,7 @@ export async function closeVendorBook(input: {
 
     revalidateAll();
     return { ok: true, data: { owed: (realTotal - paid).toString(), replaced: toReplace.length } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Thanh toán một phần hoặc toàn bộ công nợ của nhà cung cấp. */
@@ -112,8 +108,7 @@ export async function payVendorDebt(input: {
   expenseId?: string | null;
   description?: string;
 }): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const amount = Money.parse(input.amount);
     if (amount <= 0n) throw new Error("Số tiền phải lớn hơn 0");
 
@@ -208,7 +203,5 @@ export async function payVendorDebt(input: {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }

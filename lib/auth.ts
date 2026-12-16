@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { prisma } from "./db";
+import { prisma, unscopedPrisma, withProject } from "./db";
 
 /**
  * Xác thực tối giản cho 1 chủ sở hữu + link chia sẻ chỉ xem (mục 2, 6.8, 7).
@@ -18,6 +18,33 @@ export interface Session {
   sid?: string;
   /** tên hiển thị, chỉ có khi đăng nhập bằng Keycloak. */
   user?: string;
+  /**
+   * Dự án đang mở. Luôn có mặt khi `getSession()` trả về khác null — không có
+   * dự án thì không có phiên, vì mọi dữ liệu sổ đều thuộc về một dự án.
+   */
+  projectId: string;
+}
+
+/**
+ * Phiên lúc mới mở, trước khi biết dự án nào.
+ *
+ * `startSession` nhận kiểu này chứ không nhận `Session`: hai chỗ gọi nó nằm
+ * trong luồng OIDC (`app/api/auth/callback/`) và trang đăng nhập, cả hai đều
+ * chỉ biết vai trò chứ chưa biết dự án. Tự giải ra dự án ở trong `startSession`
+ * thì hai chỗ đó không phải sửa một dòng nào.
+ */
+export type SessionInput = Omit<Session, "projectId"> & { projectId?: string };
+
+/** Vai trò ghi trong `Membership.role` đổi sang vai trò của app. */
+export function mapMembershipRole(role: string): Role | null {
+  if (role === "OWNER" || role === "EDITOR") return "owner";
+  if (role === "VIEWER") return "viewer";
+  return null;
+}
+
+/** Hai cổng đều phải qua: hẹp hơn thì thắng. */
+function narrower(a: Role, b: Role): Role {
+  return a === "viewer" || b === "viewer" ? "viewer" : "owner";
 }
 
 /**
@@ -75,17 +102,17 @@ function safeEqual(a: string, b: string): boolean {
  * Riêng phiên đăng nhập bằng mật khẩu không có dòng nào trong database để mà
  * xoá, nên `iat` là chốt duy nhất của nó.
  */
-interface CookiePayload extends Session {
+interface CookiePayload extends SessionInput {
   iat: number;
 }
 
-function serialize(session: Session): string {
+function serialize(session: SessionInput): string {
   const body: CookiePayload = { ...session, iat: Date.now() };
   const payload = Buffer.from(JSON.stringify(body)).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
 
-function deserialize(raw: string | undefined): Session | null {
+function deserialize(raw: string | undefined): SessionInput | null {
   if (!raw) return null;
   const dot = raw.lastIndexOf(".");
   if (dot <= 0) return null;
@@ -103,10 +130,130 @@ function deserialize(raw: string | undefined): Session | null {
     if (typeof parsed.iat !== "number") return null;
     if (Date.now() - parsed.iat > MAX_AGE * 1000) return null;
 
-    return parsed as Session;
+    return parsed as SessionInput;
   } catch {
     return null;
   }
+}
+
+const LOCAL_ISSUER = "local";
+const LOCAL_SUBJECT = "owner";
+
+/**
+ * Danh tính của một phiên, dưới dạng cặp `(issuer, subject)` của `Account`.
+ *
+ * Cửa mật khẩu `OWNER_PASSWORD` không đi qua nhà cung cấp danh tính nào cả, nên
+ * nó được gán một danh tính tổng hợp `local/owner` — đúng một tài khoản, vì
+ * đúng một mật khẩu. Nhờ vậy cả hai cửa đi chung một đường kiểm `Membership`,
+ * không phải viết hai nhánh rồi quên vá một nhánh.
+ *
+ * Trả `null` cho người xem qua link chia sẻ: họ không có tài khoản, và cũng
+ * không cần — chính cái token là giấy phép.
+ */
+function identityOf(sid: string | undefined, username: string | undefined):
+  | { issuer: string; subject: string }
+  | null {
+  if (sid) {
+    if (!username) return null;
+    return { issuer: process.env.KEYCLOAK_ISSUER || "keycloak", subject: username };
+  }
+  return { issuer: LOCAL_ISSUER, subject: LOCAL_SUBJECT };
+}
+
+/**
+ * Tài khoản của một danh tính, tạo nếu chưa có.
+ *
+ * `Account` và `Membership` là tầng danh tính — lớp bọc ở `lib/project-scope.ts`
+ * cố ý cho chúng đi thẳng, vì đây chính là chỗ người ta TÌM RA mình thuộc dự án
+ * nào. Lọc ở đây là con gà và quả trứng.
+ */
+async function accountFor(issuer: string, subject: string): Promise<string> {
+  const row = await prisma.account.upsert({
+    where: { issuer_subject: { issuer, subject } },
+    update: {},
+    create: { issuer, subject },
+    select: { id: true },
+  });
+  return row.id;
+}
+
+/**
+ * Cấp dự án đầu tiên cho một tài khoản chưa có `Membership` nào.
+ *
+ * Chỉ cấp khi database có ĐÚNG MỘT dự án. Đó là thế giới hiện tại — một ngôi
+ * nhà — và luật này giữ nguyên hành vi cũ: ai qua được cổng vai trò của
+ * Keycloak thì vào được sổ, y như trước.
+ *
+ * Ngày có dự án thứ hai, luật tự tắt: người mới đăng nhập sẽ không có dự án nào
+ * và phải được mời. Đó là hành vi đúng, và nó bật lên mà không cần ai nhớ sửa
+ * chỗ này — thà không cho vào còn hơn đoán xem họ thuộc nhà ai.
+ */
+async function bootstrapMembership(accountId: string, role: Role): Promise<string | null> {
+  // Đếm dự án là câu hỏi đi ngang mọi dự án, nên phải hỏi bằng client không bọc.
+  const projects = await unscopedPrisma.project.findMany({ select: { id: true }, take: 2 });
+  if (projects.length !== 1) return null;
+
+  const projectId = projects[0]!.id;
+  await prisma.membership.upsert({
+    where: { accountId_projectId: { accountId, projectId } },
+    update: {},
+    create: { accountId, projectId, role: role === "owner" ? "OWNER" : "VIEWER", acceptedAt: new Date() },
+  });
+  return projectId;
+}
+
+interface Resolved {
+  projectId: string;
+  role: Role;
+}
+
+/**
+ * Dự án mà phiên này được phép mở, và vai trò thật trên dự án đó.
+ *
+ * Đây là chốt chống IDOR. `projectId` nằm trong cookie, mà cookie thì do phía
+ * người dùng giữ — dù đã ký thì nó vẫn chỉ chứng minh "chính app phát ra cái
+ * này", không chứng minh "người này còn được vào đó". Nên con số trong cookie
+ * chỉ là MỘT LỜI ĐỀ NGHỊ: nó phải khớp với một dòng `Membership` có thật thì
+ * mới được dùng.
+ *
+ * Không khớp thì trả `null` — tức là mất phiên, phải đăng nhập lại — chứ KHÔNG
+ * lặng lẽ đổi sang dự án của chính họ. Nếu quyền vừa bị thu hồi thì đúng là họ
+ * phải ra ngoài; còn nếu cookie bị sửa tay thì im lặng chiều theo là dạy cho
+ * người ta rằng sửa cookie không mất gì.
+ *
+ * Xuất ra ngoài để `tests/unit/project-context.test.ts` hỏi thẳng nó. Chốt
+ * chống IDOR mà chỉ kiểm được gián tiếp qua trình duyệt thì sớm muộn cũng
+ * không còn ai kiểm.
+ */
+export async function resolveProject(
+  realmRole: Role,
+  sid: string | undefined,
+  username: string | undefined,
+  wanted: string | undefined,
+): Promise<Resolved | null> {
+  const identity = identityOf(sid, username);
+  if (!identity) return null;
+
+  const accountId = await accountFor(identity.issuer, identity.subject);
+  let rows = await prisma.membership.findMany({
+    where: { accountId },
+    select: { projectId: true, role: true },
+    orderBy: { invitedAt: "asc" },
+  });
+
+  if (rows.length === 0) {
+    const first = await bootstrapMembership(accountId, realmRole);
+    if (!first) return null;
+    rows = [{ projectId: first, role: realmRole === "owner" ? "OWNER" : "VIEWER" }];
+  }
+
+  const chosen = wanted ? rows.find((r) => r.projectId === wanted) : rows[0];
+  if (!chosen) return null;
+
+  const memberRole = mapMembershipRole(chosen.role);
+  if (!memberRole) return null;
+
+  return { projectId: chosen.projectId, role: narrower(realmRole, memberRole) };
 }
 
 export async function getSession(): Promise<Session | null> {
@@ -119,7 +266,7 @@ export async function getSession(): Promise<Session | null> {
   if (session.sid) {
     const row = await prisma.authSession.findUnique({
       where: { id: session.sid },
-      select: { id: true, roles: true, createdAt: true },
+      select: { id: true, roles: true, createdAt: true, username: true },
     });
     if (!row) return null;
 
@@ -139,19 +286,35 @@ export async function getSession(): Promise<Session | null> {
       return null;
     }
 
-    return { ...session, role: vaiTro };
+    const open = await resolveProject(vaiTro, session.sid, row.username, session.projectId);
+    if (!open) return null;
+    return { ...session, role: open.role, projectId: open.projectId };
   }
 
   // Link chia sẻ có thể bị thu hồi bất cứ lúc nào.
   if (session.role === "viewer") {
     if (!session.token) return null;
-    const link = await prisma.shareLink.findUnique({ where: { token: session.token } });
+    // Tra token là cách TÌM RA dự án, nên nó phải đi bằng client không bọc —
+    // lọc theo dự án ở đây là con gà và quả trứng. Đây là lời gọi `shareLink`
+    // duy nhất trong cây mã được phép không lọc, cùng với lời gọi sinh đôi của
+    // nó ở `app/share/[token]/route.ts`.
+    const link = await unscopedPrisma.shareLink.findUnique({
+      where: { token: session.token },
+      select: { projectId: true, revokedAt: true },
+    });
     if (!link || link.revokedAt) return null;
+    // Dự án lấy từ chính dòng link, không lấy từ cookie: cái token là giấy
+    // phép, và nó chỉ mở được đúng một cánh cửa.
+    return { ...session, role: "viewer", projectId: link.projectId };
   }
-  return session;
+
+  // Cửa mật khẩu `OWNER_PASSWORD`.
+  const open = await resolveProject("owner", undefined, undefined, session.projectId);
+  if (!open) return null;
+  return { ...session, role: open.role, projectId: open.projectId };
 }
 
-export async function startSession(session: Session): Promise<void> {
+export async function startSession(session: SessionInput): Promise<void> {
   const store = await cookies();
 
   // Cookie sắp trỏ sang chỗ khác. Dòng AuthSession mà nó đang trỏ tới sẽ
@@ -179,7 +342,25 @@ export async function startSession(session: Session): Promise<void> {
     await prisma.authSession.deleteMany({ where: { id: truoc.sid } });
   }
 
-  store.set(COOKIE, serialize(session), {
+  // Chốt dự án ngay lúc mở phiên, và ghi nó vào cookie. Không bắt buộc phải ra
+  // được một dự án: hai chỗ gọi hàm này nằm trong luồng OIDC và trang đăng
+  // nhập, cả hai đều không có đường nào báo lỗi tử tế cho người dùng. Không ra
+  // thì cookie không mang `projectId`, và `getSession()` sẽ thử lại ở request
+  // sau — nếu vẫn không ra thì người dùng về trang đăng nhập.
+  const chotDuAn = async (): Promise<string | undefined> => {
+    if (session.projectId) return session.projectId;
+    if (session.token) {
+      const link = await unscopedPrisma.shareLink.findUnique({
+        where: { token: session.token },
+        select: { projectId: true },
+      });
+      return link?.projectId;
+    }
+    const open = await resolveProject(session.role, session.sid, session.user, undefined);
+    return open?.projectId;
+  };
+
+  store.set(COOKIE, serialize({ ...session, projectId: await chotDuAn() }), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -234,4 +415,28 @@ export async function isReadOnly(): Promise<boolean> {
 
 export function newShareToken(): string {
   return randomBytes(24).toString("base64url");
+}
+
+/**
+ * Mở ngữ cảnh dự án của phiên hiện tại rồi chạy `fn`.
+ *
+ * Đây là một trong hai cửa duy nhất để code của app chạm vào database. Mọi lời
+ * gọi Prisma bên trong `fn` tự lọc theo dự án đang mở; gọi ở ngoài thì lớp bọc
+ * ném lỗi (xem `lib/project-scope.ts`).
+ *
+ * Vì sao phải truyền hàm vào chứ không chỉ gọi `openProject()` rồi viết tiếp:
+ * ngữ cảnh đi bằng `AsyncLocalStorage`, và `enterWith()` — cách duy nhất đặt
+ * ngữ cảnh mà không cần callback — KHÔNG lan ngược lên người gọi trên Node 24
+ * (đã thử: `getStore()` ở người gọi vẫn `undefined`). Nên callback là cách duy
+ * nhất chạy được, chứ không phải một lựa chọn về khẩu vị.
+ */
+export async function withCurrentProject<T>(fn: (session: Session) => Promise<T>): Promise<T> {
+  const session = await requireSession();
+  return withProject(session.projectId, () => fn(session));
+}
+
+/** Như `withCurrentProject`, nhưng chặn người chỉ-xem. Dùng cho mọi đường ghi. */
+export async function withOwnerProject<T>(fn: (session: Session) => Promise<T>): Promise<T> {
+  const session = await requireOwner();
+  return withProject(session.projectId, () => fn(session));
 }

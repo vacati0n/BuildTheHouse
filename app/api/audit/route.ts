@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, withCurrentProject } from "@/lib/auth";
 import { readAudit } from "@/lib/audit";
 
 export async function GET(req: NextRequest) {
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");
   if (!entity || !id) return NextResponse.json({ entries: [] });
 
-  const entries = await readAudit(entity, id);
+  const entries = await withCurrentProject(() => readAudit(entity, id));
   return NextResponse.json({
     entries: entries.map((e) => ({
       id: e.id,

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { backupToJson, exportBackup, restoreBackup } from "@/lib/backup-core";
 import {
   currentProjectId,
   MissingProjectContextError,
@@ -377,9 +378,10 @@ describe("A XOÁ không được dòng của B", () => {
 });
 
 describe("QUÊN ngữ cảnh dự án thì hỏng to, không hỏng im", () => {
-  it("12 model ném MissingProjectContextError thay vì trả dữ liệu", async () => {
+  it("cả 13 model ném MissingProjectContextError thay vì trả dữ liệu", async () => {
+    // Không model nào được miễn, `ShareLink` cũng không: ngoại lệ mù chạy ngầm
+    // trong lớp bọc của đợt trước đã bị gỡ.
     for (const model of SCOPED_MODELS) {
-      if (model === "ShareLink") continue; // ngoại lệ có chủ đích, kiểm riêng ở dưới
       await expect(delegate(ambient, model).findMany(), model).rejects.toThrow(
         MissingProjectContextError,
       );
@@ -439,20 +441,19 @@ describe("QUÊN ngữ cảnh dự án thì hỏng to, không hỏng im", () => {
 });
 
 describe("Lỗ hổng đã biết — ghi lại bằng bài kiểm, để đợt sau không tưởng là đã kín", () => {
-  it("ShareLink KHÔNG ngữ cảnh thì đi qua không lọc", async () => {
-    // Tra token link chia sẻ chính là cách tìm ra dự án, mà lib/auth.ts đợt này
-    // không được đụng vào. Đây là ngoại lệ duy nhất, và nó kêu ra console.
-    const all = await ambient.shareLink.findMany();
-    expect(all.length).toBe(2);
-    const byToken = await ambient.shareLink.findUnique({ where: { token: "token-B" } });
-    expect(byToken!.projectId).toBe(b.projectId);
-  });
-
-  it("ShareLink CÓ ngữ cảnh thì bị lọc như mọi model khác", async () => {
+  it("ShareLink nay bị lọc như mọi model khác — ngoại lệ cũ đã gỡ", async () => {
+    await expect(ambient.shareLink.findMany()).rejects.toThrow(MissingProjectContextError);
     await withProject(a.projectId, async () => {
       expect(await ambient.shareLink.findMany()).toHaveLength(1);
       expect(await ambient.shareLink.findUnique({ where: { token: "token-B" } })).toBeNull();
     });
+  });
+
+  it("tra token vẫn phải đi bằng client không bọc — đúng hai chỗ trong cây mã", async () => {
+    // `lib/auth.ts` và `app/share/[token]/route.ts`: tra token LÀ cách tìm ra
+    // dự án. Nay nó viết rõ tại chỗ chứ không còn là ngoại lệ ngầm trong lớp bọc.
+    const link = await root.shareLink.findUnique({ where: { token: "token-B" } });
+    expect(link!.projectId).toBe(b.projectId);
   });
 
   it("đọc lồng nhau qua quan hệ KHÔNG được lọc lại", async () => {
@@ -507,5 +508,53 @@ describe("Giao dịch cũng được lọc", () => {
     });
     expect(n).toBe(2);
     expect(await B.planLine.count()).toBe(1);
+  });
+});
+
+describe("Sao lưu và khôi phục cũng nằm trong ranh giới dự án", () => {
+  // Để CUỐI file: khôi phục xoá-rồi-ghi, nên nó phá dữ liệu các bài trên.
+  it("bản sao lưu của A không chứa một dòng nào của B", async () => {
+    const backup = await exportBackup(A);
+    const ids = Object.values(backup.rows)
+      .flat()
+      .map((r) => (r as { projectId?: string }).projectId)
+      .filter((v): v is string => typeof v === "string");
+
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids)).toEqual(new Set([a.projectId]));
+
+    // Dòng `project` không mang projectId, nên kiểm riêng: đúng một nhà.
+    expect(backup.rows.project).toHaveLength(1);
+    expect((backup.rows.project![0] as { id: string }).id).toBe(a.projectId);
+  });
+
+  it("khôi phục xoá-rồi-ghi chỉ chạm dữ liệu của A, B còn nguyên", async () => {
+    const backup = await exportBackup(A);
+    // Thêm một dòng rác vào A rồi khôi phục: dòng rác phải biến mất…
+    await A.planLine.create({
+      data: { phase: "NOW", name: "Rác, khôi phục xong phải hết", priceMid: 1n, priceSaving: 1n },
+    });
+    expect(await A.planLine.count()).toBe(2);
+
+    await restoreBackup(JSON.parse(backupToJson(backup)), A);
+
+    expect(await A.planLine.count()).toBe(1);
+    // …còn B thì không ai đụng tới.
+    for (const model of SCOPED_MODELS) {
+      expect(await delegate(B, model).count(), model).toBe(1);
+    }
+  });
+
+  it("khôi phục bản sao lưu của NHÀ KHÁC thì hỏng to, không trộn sổ", async () => {
+    const cuaB = await exportBackup(B);
+    // Dòng `project` trong file mang id của B; dữ liệu con thì bị đóng dấu id
+    // của A. Khoá ngoại không cho, và cả giao dịch quay lại.
+    await expect(restoreBackup(JSON.parse(backupToJson(cuaB)), A)).rejects.toThrow();
+
+    // Sau cú hỏng, cả hai nhà vẫn còn nguyên.
+    expect(await root.project.count()).toBe(2);
+    for (const model of SCOPED_MODELS) {
+      expect(await delegate(B, model).count(), model).toBe(1);
+    }
   });
 });

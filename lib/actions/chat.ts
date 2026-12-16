@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getSession, requireOwner } from "@/lib/auth";
+import { withProject } from "@/lib/db";
 import { ghiNhanLuot, loiChamTran } from "@/lib/chat/rate-limit";
 import { loadRefData } from "@/lib/dto";
 import { understand } from "@/lib/chat/understand";
@@ -9,7 +10,7 @@ import { hasClaude } from "@/lib/chat/claude-pass";
 import { findTool } from "@/lib/chat/tools/registry";
 import { liveDeps } from "@/lib/chat/tools/deps-live";
 import type { ChatProposal, ChatTurn, Understanding } from "@/lib/chat/types";
-import { fail, type ActionResult } from "./shared";
+import { fail, ownerAction, type ActionResult } from "./shared";
 
 /** Giới hạn cho vui lòng cả đôi bên: câu quá dài thường là dán nhầm. */
 const MAX_LEN = 2000;
@@ -44,35 +45,37 @@ export async function chatTurn(
   try {
     const session = await getSession();
     if (!session) throw new Error("Phiên đã hết hạn, đăng nhập lại giúp mình.");
+    return await withProject(session.projectId, async () => {
 
-    // Đếm TRƯỚC khi làm gì khác: mục đích là chặn chi phí, mà đếm sau thì lượt
-    // vượt trần đã gọi API và đã tốn tiền rồi. Đếm cả lượt đi đường phân tích
-    // từ khoá (vốn không tốn tiền) là cố ý — tách hai đường ra thì phải moi
-    // xem `understand` đã chọn đường nào, đổi lấy một con số chính xác hơn mà
-    // chẳng ai cần. Trần đặt đủ rộng để không cản việc ghi sổ thật.
-    const luot = ghiNhanLuot(session);
-    if (!luot.ok) {
-      return {
-        ok: true,
-        data: {
-          reply: loiChamTran(session.role, luot.tran),
-          drafts: [],
-          source: "none",
-        },
-      };
-    }
+      // Đếm TRƯỚC khi làm gì khác: mục đích là chặn chi phí, mà đếm sau thì lượt
+      // vượt trần đã gọi API và đã tốn tiền rồi. Đếm cả lượt đi đường phân tích
+      // từ khoá (vốn không tốn tiền) là cố ý — tách hai đường ra thì phải moi
+      // xem `understand` đã chọn đường nào, đổi lấy một con số chính xác hơn mà
+      // chẳng ai cần. Trần đặt đủ rộng để không cản việc ghi sổ thật.
+      const luot = ghiNhanLuot(session);
+      if (!luot.ok) {
+        return {
+          ok: true,
+          data: {
+            reply: loiChamTran(session.role, luot.tran),
+            drafts: [],
+            source: "none",
+          },
+        };
+      }
 
-    const clean = z.string().min(1, "Nhắn gì đó đi").max(MAX_LEN).parse(text.trim());
-    const past = z.array(TurnSchema).parse(
-      history.slice(-MAX_HISTORY).map((t) => ({ role: t.role, text: t.text })),
-    );
+      const clean = z.string().min(1, "Nhắn gì đó đi").max(MAX_LEN).parse(text.trim());
+      const past = z.array(TurnSchema).parse(
+        history.slice(-MAX_HISTORY).map((t) => ({ role: t.role, text: t.text })),
+      );
 
-    const ref = await loadRefData();
-    const answer = await understand(clean, ref, past, {
-      role: session.role,
-      deps: liveDeps,
+      const ref = await loadRefData();
+      const answer = await understand(clean, ref, past, {
+        role: session.role,
+        deps: liveDeps,
+      });
+      return { ok: true, data: answer };
     });
-    return { ok: true, data: answer };
   } catch (e) {
     return fail(e);
   }
@@ -94,8 +97,7 @@ export async function chatTurn(
 export async function applyProposal(
   raw: ChatProposal,
 ): Promise<ActionResult<{ message: string }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const proposal = ProposalSchema.parse(raw);
 
     const tool = findTool(proposal.tool);
@@ -115,9 +117,7 @@ export async function applyProposal(
     );
 
     return { ok: true, data: { message } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Màn hình cần biết để nói đúng về khả năng của bot. */

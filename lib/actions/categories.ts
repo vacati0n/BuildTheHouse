@@ -2,10 +2,9 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc, nfcOrNull } from "@/lib/text";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 const Money = z
   .union([z.string(), z.number(), z.null()])
@@ -16,8 +15,7 @@ const Money = z
   });
 
 export async function setGroupBudget(groupId: string, budget: string | number | null): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const value = Money.parse(budget);
     const before = await prisma.categoryGroup.findUnique({ where: { id: groupId } });
     const after = await prisma.categoryGroup.update({ where: { id: groupId }, data: { budget: value } });
@@ -31,9 +29,7 @@ export async function setGroupBudget(groupId: string, budget: string | number | 
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 const ItemInput = z.object({
@@ -46,8 +42,7 @@ const ItemInput = z.object({
 });
 
 export async function upsertItem(raw: z.input<typeof ItemInput>): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const data = ItemInput.parse(raw);
     if (data.id) {
       const before = await prisma.item.findUnique({ where: { id: data.id } });
@@ -85,14 +80,11 @@ export async function upsertItem(raw: z.input<typeof ItemInput>): Promise<Action
     }
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 export async function setItemArchived(itemId: string, archived: boolean): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const after = await prisma.item.update({ where: { id: itemId }, data: { archived } });
     await writeAudit({
       entity: "Item",
@@ -103,7 +95,5 @@ export async function setItemArchived(itemId: string, archived: boolean): Promis
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }

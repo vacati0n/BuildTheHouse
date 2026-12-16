@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
+import { withCurrentProject } from "./auth";
 
 /**
  * Dữ liệu tham chiếu gửi xuống client (số tiền là number — VND luôn < 2^53).
@@ -34,28 +35,30 @@ export interface RefData {
 }
 
 export async function loadRefData(): Promise<RefData> {
-  const [items, vendors, rules] = await Promise.all([
-    prisma.item.findMany({
-      where: { archived: false },
-      orderBy: { sortOrder: "asc" },
-      select: { id: true, code: true, name: true, group: { select: { code: true, name: true } } },
-    }),
-    prisma.vendor.findMany({
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, type: true, status: true },
-    }),
-    prisma.keywordRule.findMany({ select: { keyword: true, itemId: true, hits: true } }),
-  ]);
+  return withCurrentProject(async () => {
+    const [items, vendors, rules] = await Promise.all([
+      prisma.item.findMany({
+        where: { archived: false },
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, code: true, name: true, group: { select: { code: true, name: true } } },
+      }),
+      prisma.vendor.findMany({
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, type: true, status: true },
+      }),
+      prisma.keywordRule.findMany({ select: { keyword: true, itemId: true, hits: true } }),
+    ]);
 
-  return {
-    items: items.map((i) => ({
-      id: i.id,
-      code: i.code,
-      name: i.name,
-      groupCode: i.group.code,
-      groupName: i.group.name,
-    })),
-    vendors,
-    rules,
-  };
+    return {
+      items: items.map((i) => ({
+        id: i.id,
+        code: i.code,
+        name: i.name,
+        groupCode: i.group.code,
+        groupName: i.group.name,
+      })),
+      vendors,
+      rules,
+    };
+  });
 }

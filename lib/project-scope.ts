@@ -46,17 +46,6 @@ export const IDENTITY_MODELS = ["Account", "Membership", "AuthSession"] as const
 
 const IDENTITY = new Set<string>(IDENTITY_MODELS);
 
-/**
- * `ShareLink` là ngoại lệ DUY NHẤT, và là lỗ hổng đã biết của đợt này.
- *
- * Tra một token link chia sẻ là cách tìm ra dự án, đúng như `AuthSession`. Mà
- * `lib/auth.ts` thì đợt này không được đụng vào, nên không có đường nào đặt
- * ngữ cảnh trước lời gọi `prisma.shareLink.findUnique({ where: { token } })`
- * của nó. Vậy nên: CÓ ngữ cảnh thì `ShareLink` bị lọc như mọi model khác;
- * KHÔNG có ngữ cảnh thì cho đi qua, kèm một dòng cảnh báo ồn ào.
- */
-const SHARE_LINK = "ShareLink";
-
 const PROJECT = "Project";
 
 /** Thao tác nhận `where`. */
@@ -185,16 +174,7 @@ export function scopeToProject<T extends PrismaClient>(
           }
 
           const projectId = getProjectId();
-          if (!projectId) {
-            if (model === SHARE_LINK) {
-              console.warn(
-                `[project-scope] prisma.shareLink.${operation}() chạy KHÔNG có ngữ ` +
-                  `cảnh dự án — không lọc. Xem ngoại lệ ShareLink trong lib/project-scope.ts.`,
-              );
-              return query(args);
-            }
-            throw new MissingProjectContextError(model, operation);
-          }
+          if (!projectId) throw new MissingProjectContextError(model, operation);
 
           const a = { ...(args as AnyArgs) };
 
@@ -255,7 +235,11 @@ export function projectDbFrom<T extends PrismaClient>(client: T, projectId: stri
  *    nó không biết dự án đang mở có đúng là dự án người dùng được phép mở hay
  *    không. Kiểm `Membership` là việc của tầng Server Action.
  *
- * 5. `ShareLink` khi chưa có ngữ cảnh: đi qua không lọc (xem ở trên).
+ * 5. Tra `ShareLink` theo `token` vẫn phải đi bằng `unscopedPrisma` — tra token
+ *    LÀ cách tìm ra dự án, nên lọc theo dự án ở đó là con gà và quả trứng. Nay
+ *    chỉ còn đúng hai lời gọi như thế, cả hai đều viết rõ `unscopedPrisma` tại
+ *    chỗ (`lib/auth.ts` và `app/share/[token]/route.ts`), thay cho ngoại lệ
+ *    mù chạy ngầm trong lớp bọc như đợt trước.
  *
  * 6. Client KHÔNG bọc: `unscopedPrisma` trong `lib/db.ts` vẫn thấy mọi dự án.
  *    Nó tồn tại cho seed và sao lưu. Import nó trong `app/` là tự mở cửa.

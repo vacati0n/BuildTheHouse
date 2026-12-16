@@ -2,13 +2,12 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc, nfcOrNull } from "@/lib/text";
 import { loadSnapshot } from "@/lib/data";
 import { buildIndex } from "@/lib/finance/index-snapshot";
 import { suggestPlanLines } from "@/lib/finance/plan";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 const Money = z.union([z.string(), z.number()]).transform((v) => {
   const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d-]/g, ""));
@@ -40,8 +39,7 @@ export type PlanLineInputShape = z.input<typeof PlanLineInput>;
 export async function upsertPlanLine(
   raw: PlanLineInputShape,
 ): Promise<ActionResult<{ id: string }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const d = PlanLineInput.parse(raw);
     if (d.priceSaving > d.priceMid)
       throw new Error("Giá tiết kiệm không được cao hơn giá tầm trung");
@@ -93,15 +91,12 @@ export async function upsertPlanLine(
     });
     revalidateAll();
     return { ok: true, data: { id: created.id } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Xoá hẳn một dòng kế hoạch. Dòng đã gắn khoản chi thì không cho xoá. */
 export async function deletePlanLine(id: string): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const line = await prisma.planLine.findUnique({
       where: { id },
       include: { expenses: { where: { deletedAt: null }, select: { id: true } } },
@@ -122,9 +117,7 @@ export async function deletePlanLine(id: string): Promise<ActionResult> {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /**
@@ -135,8 +128,7 @@ export async function setPlanLineStatus(input: {
   id: string;
   status: "TODO" | "DONE" | "DEFERRED";
 }): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const status = Status.parse(input.status);
     const before = await prisma.planLine.findUnique({ where: { id: input.id } });
     if (!before) throw new Error("Không tìm thấy dòng kế hoạch");
@@ -154,9 +146,7 @@ export async function setPlanLineStatus(input: {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 const STATUS_WORD: Record<string, string> = {
@@ -172,8 +162,7 @@ export async function movePlanLine(input: {
   /** Id của dòng mà nó được thả lên TRƯỚC; bỏ trống = thả xuống cuối đợt. */
   beforeId?: string | null;
 }): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const phase = Phase.parse(input.phase);
     const line = await prisma.planLine.findUnique({ where: { id: input.id } });
     if (!line) throw new Error("Không tìm thấy dòng kế hoạch");
@@ -208,9 +197,7 @@ export async function movePlanLine(input: {
     }
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 const PHASE_WORD: Record<string, string> = {
@@ -234,8 +221,7 @@ export async function markPlanLinePurchased(input: {
   status?: "PAID" | "UNPAID";
   note?: string | null;
 }): Promise<ActionResult<{ expenseId: string }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const line = await prisma.planLine.findUnique({ where: { id: input.planLineId } });
     if (!line) throw new Error("Không tìm thấy dòng kế hoạch");
     if (!input.itemId) throw new Error("Chọn hạng mục để ghi khoản chi");
@@ -276,9 +262,7 @@ export async function markPlanLinePurchased(input: {
 
     revalidateAll();
     return { ok: true, data: { expenseId: expense.id } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Gắn một khoản chi ĐÃ CÓ vào dòng kế hoạch (và đánh dấu dòng đó đã mua). */
@@ -287,8 +271,7 @@ export async function linkExpenseToPlanLine(input: {
   planLineId: string;
   markDone?: boolean;
 }): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const [expense, line] = await Promise.all([
       prisma.expense.findUnique({ where: { id: input.expenseId } }),
       prisma.planLine.findUnique({ where: { id: input.planLineId } }),
@@ -317,15 +300,12 @@ export async function linkExpenseToPlanLine(input: {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Gỡ liên kết — dòng kế hoạch quay lại TODO và được tính vào dự báo trở lại. */
 export async function unlinkExpenseFromPlanLine(expenseId: string): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const expense = await prisma.expense.findUnique({ where: { id: expenseId } });
     if (!expense?.planLineId) throw new Error("Khoản chi này không gắn dòng kế hoạch nào");
     const planLineId = expense.planLineId;
@@ -345,9 +325,7 @@ export async function unlinkExpenseFromPlanLine(expenseId: string): Promise<Acti
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 export interface PlanSuggestion {
@@ -368,8 +346,7 @@ export interface PlanSuggestion {
 export async function suggestPlanForExpenses(
   expenseIds: string[],
 ): Promise<ActionResult<PlanSuggestion[]>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     if (expenseIds.length === 0) return { ok: true, data: [] };
 
     const snap = await loadSnapshot();
@@ -396,7 +373,5 @@ export async function suggestPlanForExpenses(
       });
     }
     return { ok: true, data: out };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }

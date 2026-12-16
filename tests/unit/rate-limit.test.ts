@@ -17,8 +17,11 @@ import {
   xoaHetDem,
 } from "@/lib/chat/rate-limit";
 
-const chuNha: Session = { role: "owner", user: "chunha", sid: "phien-1" };
-const nguoiXem: Session = { role: "viewer", token: "token-abc" };
+/** Trần đếm theo người, không theo dự án — mọi phiên ở đây cùng một nhà. */
+const DU_AN = "du-an-1";
+
+const chuNha: Session = { role: "owner", user: "chunha", sid: "phien-1", projectId: DU_AN };
+const nguoiXem: Session = { role: "viewer", token: "token-abc", projectId: DU_AN };
 
 beforeEach(() => xoaHetDem());
 
@@ -54,28 +57,29 @@ describe("khoá đếm bám vào thứ không đổi khi mở phiên mới", () 
     // Đây là chỗ dễ sai nhất. Nếu khoá theo id phiên thì kẻ cầm link chỉ việc
     // mở lại link là được cấp hạn mức mới, và cái trần không chặn được gì.
     for (let i = 0; i < TRAN_MOI_NGAY.viewer; i++) {
-      ghiNhanLuot({ role: "viewer", token: "token-abc", sid: `phien-${i}` }, "2026-12-16");
+      ghiNhanLuot({ role: "viewer", token: "token-abc", sid: `phien-${i}`, projectId: DU_AN }, "2026-12-16");
     }
 
     const phienHoanToanMoi: Session = {
       role: "viewer",
       token: "token-abc",
       sid: "phien-vua-tao",
+      projectId: DU_AN,
     };
     expect(ghiNhanLuot(phienHoanToanMoi, "2026-12-16").ok).toBe(false);
   });
 
   it("hai link khác nhau đếm riêng", () => {
     for (let i = 0; i < TRAN_MOI_NGAY.viewer; i++) {
-      ghiNhanLuot({ role: "viewer", token: "link-mot" }, "2026-12-16");
+      ghiNhanLuot({ role: "viewer", token: "link-mot", projectId: DU_AN }, "2026-12-16");
     }
-    expect(ghiNhanLuot({ role: "viewer", token: "link-mot" }, "2026-12-16").ok).toBe(false);
-    expect(ghiNhanLuot({ role: "viewer", token: "link-hai" }, "2026-12-16").ok).toBe(true);
+    expect(ghiNhanLuot({ role: "viewer", token: "link-mot", projectId: DU_AN }, "2026-12-16").ok).toBe(false);
+    expect(ghiNhanLuot({ role: "viewer", token: "link-hai", projectId: DU_AN }, "2026-12-16").ok).toBe(true);
   });
 
   it("Keycloak: khoá theo tên người dùng, không theo id phiên", () => {
-    ghiNhanLuot({ role: "owner", user: "chunha", sid: "phien-cu" }, "2026-12-16");
-    const sau = ghiNhanLuot({ role: "owner", user: "chunha", sid: "phien-moi" }, "2026-12-16");
+    ghiNhanLuot({ role: "owner", user: "chunha", sid: "phien-cu", projectId: DU_AN }, "2026-12-16");
+    const sau = ghiNhanLuot({ role: "owner", user: "chunha", sid: "phien-moi", projectId: DU_AN }, "2026-12-16");
     expect(sau.conLai).toBe(TRAN_MOI_NGAY.owner - 2);
   });
 });

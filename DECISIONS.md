@@ -1105,3 +1105,155 @@ khi mở bằng trình duyệt. Đây **không phải tác dụng phụ ngoài �
 chính là danh sách việc của đợt sau, viết bằng ngoại lệ lúc chạy thay vì bằng
 một file `TODO.md` mà không ai đọc. 111 lời gọi vẫn nguyên; thứ phải thêm là
 ngữ cảnh ở rìa ngoài mỗi request, không phải `where` ở từng lời gọi.
+
+## Nối ngữ cảnh dự án — app sống lại
+
+Đợt trước dựng chốt chặn rồi để app chết: chưa chỗ nào gọi `withProject`, nên
+mọi trang ném "thiếu ngữ cảnh dự án". Đợt này nối ngữ cảnh vào, và lần đầu
+tiên mở được app bằng trình duyệt sau khi tách dữ liệu.
+
+### Dự án đang mở nằm trong PHIÊN, không nằm trong URL
+
+`Session.projectId`. Không có `/project/[id]/` trong đường dẫn.
+
+App phục vụ một gia chủ một lúc, và 13 trang hiện có đều không mang id dự án
+trong URL. Thêm một tầng đường dẫn nghĩa là sửa cả 13 trang, mọi `revalidatePath`,
+mọi link trong thanh bên — một đợt refactor giao diện, để đổi lấy một thứ chưa
+ai cần. Khi nào có màn hình chọn dự án thì nó đổi `projectId` trong phiên; URL
+vẫn không cần biết.
+
+### Cookie chỉ là một LỜI ĐỀ NGHỊ
+
+Cookie có ký HMAC, nên nó chứng minh được "chính app phát ra cái này". Nó
+**không** chứng minh "người cầm nó còn được vào dự án đó". Giữa hai điều ấy là
+cả một lỗ hổng: đổi một chuỗi trong cookie mà mở được sổ nhà khác là IDOR cổ
+điển, và nó im lặng.
+
+Nên `resolveProject()` coi `projectId` trong cookie là một đề nghị, và chỉ
+chấp nhận khi nó khớp một dòng `Membership` có thật. Không khớp thì **mất
+phiên**, phải đăng nhập lại — chứ KHÔNG lặng lẽ tụt về dự án của chính họ. Trả
+về dự án của họ nghe thì thân thiện, nhưng nó dạy người ta rằng sửa cookie
+chẳng mất gì.
+
+Chốt này có bài kiểm riêng hỏi thẳng `resolveProject()`
+(`tests/unit/project-context.test.ts`), không hỏi vòng qua trình duyệt: một
+chốt bảo mật chỉ kiểm được bằng cách bấm tay thì sớm muộn không còn ai kiểm.
+
+### Hai cổng, qua cả hai mới vào được
+
+Vai trò cuối cùng là cái **hẹp hơn** giữa vai trò realm (Keycloak) và
+`Membership.role`.
+
+Không bỏ cổng realm đi, dù `Membership` nay đã có: vai trò đọc từ
+`AuthSession.roles` ở mỗi request là thứ làm cho "thu hồi quyền trong Keycloak"
+có tác dụng thật (xem mục soát bảo mật ở trên). Chuyển hẳn sang `Membership`
+là lặng lẽ tháo mất chốt đó. Giữ cả hai: Keycloak trả lời "người này còn được
+dùng app không", `Membership` trả lời "ở nhà nào, với quyền gì".
+
+### Cấp dự án đầu tiên, chỉ khi có đúng một dự án
+
+Người đăng nhập lần đầu chưa có `Membership` nào. Nếu database có **đúng một**
+dự án thì họ được cấp membership vào đó, vai trò lấy từ vai trò realm.
+
+Luật này giữ nguyên hành vi cũ ở thế giới hiện tại — một ngôi nhà, ai qua được
+cổng Keycloak thì vào được sổ. Ngày có dự án thứ hai, nó **tự tắt**: người mới
+không có dự án nào và phải được mời. Đó là hành vi đúng, và nó bật lên mà
+không cần ai nhớ quay lại sửa chỗ này — thà không cho vào còn hơn đoán xem họ
+thuộc nhà ai.
+
+### Cửa mật khẩu được gán một danh tính tổng hợp
+
+`OWNER_PASSWORD` không đi qua nhà cung cấp danh tính nào, nên nó không có
+`sub`. Nó được gán `Account(issuer: "local", subject: "owner")` — đúng một tài
+khoản, vì đúng một mật khẩu.
+
+Cách khác là viết một nhánh riêng "nếu là cửa mật khẩu thì bỏ qua kiểm
+`Membership`". Hai nhánh là hai chỗ phải nhớ vá, và chỗ bị quên luôn là chỗ ít
+ai nhìn tới. Một danh tính tổng hợp thì cả hai cửa đi chung một đường.
+
+### `enterWith()` không dùng được — đã thử, không phải đoán
+
+Mong muốn: `requireOwner()` đặt ngữ cảnh rồi phần còn lại của action cứ thế
+chạy, không phải bọc thân hàm vào callback. `AsyncLocalStorage.enterWith()`
+đúng là thứ được sinh ra cho việc đó.
+
+Nó không chạy. Trên Node 24 (có `AsyncContextFrame`), `enterWith()` gọi trong
+một hàm con KHÔNG lan ngược lên người gọi: thử bằng một file 15 dòng, người
+gọi vẫn thấy `getStore() === undefined`, cả khi gọi tuần tự lẫn khi hai
+"request" chạy song song.
+
+Nên callback là cách duy nhất chạy được, không phải một lựa chọn về khẩu vị.
+Ghi lại ở đây để lần sau không ai mất nửa giờ thử lại.
+
+### Ngữ cảnh mở ở `loadSnapshot()`, không mở ở layout
+
+Chỗ tự nhiên để mở ngữ cảnh là `app/(main)/layout.tsx` — nó chạy trước mọi
+trang, nó đã có phiên trong tay. Nhưng trong React Server Components, layout và
+page render trong **hai ngữ cảnh async riêng**: `withProject` đặt ở layout
+không bao được phần render của page, và trang vẫn ném "thiếu ngữ cảnh".
+
+Nên ngữ cảnh mở ở `loadSnapshot()` / `loadRefData()` — cửa đọc mà trang nào
+cũng đi qua. Layout vẫn mở riêng một lần cho đúng lời gọi tên dự án của nó.
+
+### `ownerAction()` thay cho `try { await requireOwner(); … } catch`
+
+31 Server Action đổi từ
+
+```ts
+try { await requireOwner(); …thân hàm… } catch (e) { return fail(e); }
+```
+
+sang
+
+```ts
+return ownerAction(async () => { …thân hàm… });
+```
+
+Thân hàm **không đổi một dòng, không đổi một mức thụt đầu dòng** — cái mất đi
+chỉ là hai dòng khung ở trên và dưới. Khung mới làm ba việc: kiểm quyền, mở
+ngữ cảnh dự án, và chuyển lỗi thành `{ ok: false }`.
+
+Việc thứ hai là lý do nó tồn tại. Thiếu ngữ cảnh thì mọi lời gọi Prisma trong
+thân hàm ném lỗi, nên **không có cách nào viết một action mới mà quên lọc theo
+dự án** — quên là action đó không chạy được một lần nào, ngay từ lần thử đầu
+tiên.
+
+`ownerAction` ném tiếp lỗi mang `digest` thay vì nuốt: `redirect()` của Next
+báo hiệu bằng cách ném, và nuốt nó thì một cú điều hướng biến thành một dòng
+chữ đỏ vô nghĩa.
+
+### Ngoại lệ `ShareLink` trong lớp bọc — đã gỡ
+
+Đợt trước lớp bọc có một luật riêng: `ShareLink` mà chưa có ngữ cảnh thì cho đi
+qua không lọc, kèm `console.warn`. Lý do khi đó là `lib/auth.ts` bị cấm sửa.
+
+Nay luật đó biến mất. `ShareLink` bị lọc như 12 model còn lại. Tra token vẫn
+phải không lọc — tra token LÀ cách tìm ra dự án — nhưng nay nó viết rõ
+`unscopedPrisma` tại đúng **hai** chỗ (`lib/auth.ts` và
+`app/share/[token]/route.ts`), đọc được, `grep` ra được, thay cho một ngoại lệ
+mù chạy ngầm trong lớp bọc cho mọi lời gọi.
+
+Cả cây mã nay có đúng ba lời gọi `unscopedPrisma`, cả ba trong `lib/auth.ts` và
+route link chia sẻ: hai lần tra token, một lần đếm dự án cho luật cấp-dự-án-
+đầu-tiên.
+
+### Sao lưu từ app nay chỉ còn sao lưu MỘT dự án
+
+`exportBackup()` chạy trong ngữ cảnh dự án, nên nút "Tải bản sao lưu" chỉ xuất
+dữ liệu của nhà đang mở. Trước đó nó xuất toàn bộ database — ở chế độ nhiều nhà
+đó là một vụ rò rỉ dữ liệu đóng gói sẵn, đúng như mục 5.2 `DECISIONS-ENTRA.md`
+đã lo.
+
+Khôi phục cũng đổi theo, và theo hướng tốt: xoá-rồi-ghi nay chỉ xoá dữ liệu
+của dự án đang mở. Khôi phục nhầm file sao lưu của nhà khác thì khoá ngoại
+không cho, cả giao dịch quay lại — hỏng to, không hỏng im.
+
+`scripts/backup.ts` vẫn xuất toàn bộ database: nó là công cụ quản trị chạy ở
+máy chủ, không phải nút bấm của người dùng.
+
+### Đã chạy thật trên trình duyệt
+
+13 trang, hai cửa đăng nhập, ba route API. Không một lỗi nào trong log máy chủ.
+Chi tiết ở phần báo cáo của đợt; điều đáng ghi lại ở đây là **bài kiểm không
+chứng minh được chuyện này**: 325 bài đơn vị vẫn xanh suốt cả đợt trước, trong
+khi app không mở nổi một trang nào.

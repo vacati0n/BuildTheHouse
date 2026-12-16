@@ -2,11 +2,10 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc, nfcOrNull } from "@/lib/text";
 import { keyphrases } from "@/lib/keywords";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 const AmountSchema = z
   .union([z.string(), z.number(), z.null()])
@@ -71,8 +70,7 @@ async function learnKeywords(description: string, itemId: string): Promise<void>
 }
 
 export async function createExpense(raw: ExpenseInputShape): Promise<ActionResult<{ id: string }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const data = normalize(ExpenseInput.parse(raw));
     const created = await prisma.expense.create({
       data: {
@@ -101,14 +99,11 @@ export async function createExpense(raw: ExpenseInputShape): Promise<ActionResul
     await learnKeywords(data.description, data.itemId);
     revalidateAll();
     return { ok: true, data: { id: created.id } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 export async function updateExpense(raw: ExpenseInputShape): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const data = normalize(ExpenseInput.parse(raw));
     if (!data.id) throw new Error("Thiếu id khoản chi");
     const before = await prisma.expense.findUnique({ where: { id: data.id } });
@@ -144,9 +139,7 @@ export async function updateExpense(raw: ExpenseInputShape): Promise<ActionResul
     if (before.itemId !== after.itemId) await learnKeywords(data.description, data.itemId);
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 function describeChange(
@@ -165,8 +158,7 @@ function describeChange(
 
 /** Xoá mềm — vẫn xem lại được trong lịch sử. */
 export async function deleteExpense(id: string): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const before = await prisma.expense.findUnique({ where: { id } });
     if (!before) throw new Error("Không tìm thấy khoản chi");
     await prisma.expense.update({ where: { id }, data: { deletedAt: new Date() } });
@@ -179,27 +171,21 @@ export async function deleteExpense(id: string): Promise<ActionResult> {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 export async function restoreExpense(id: string): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     await prisma.expense.update({ where: { id }, data: { deletedAt: null } });
     await writeAudit({ entity: "Expense", entityId: id, action: "RESTORE", summary: "Khôi phục" });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Chuyển hạng mục 1 click (mục 6.2). */
 export async function moveExpenseToItem(id: string, itemId: string): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const before = await prisma.expense.findUnique({ where: { id } });
     if (!before) throw new Error("Không tìm thấy khoản chi");
     const [fromItem, toItem] = await Promise.all([
@@ -218,17 +204,14 @@ export async function moveExpenseToItem(id: string, itemId: string): Promise<Act
     await learnKeywords(before.description, itemId);
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Lưu cả đợt nhập nhanh trong 1 giao dịch. */
 export async function createExpensesBatch(
   rows: ExpenseInputShape[],
 ): Promise<ActionResult<{ count: number; total: string; ids: string[] }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     if (rows.length === 0) throw new Error("Chưa có dòng nào để lưu");
     const parsed = rows.map((r) => normalize(ExpenseInput.parse(r)));
 
@@ -271,7 +254,5 @@ export async function createExpensesBatch(
       ok: true,
       data: { count: created.length, total: total.toString(), ids: created.map((c) => c.id) },
     };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
