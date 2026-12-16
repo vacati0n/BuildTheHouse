@@ -28,6 +28,20 @@ const TABLES = [
 
 export type TableName = (typeof TABLES)[number];
 
+/**
+ * Những bảng KHÔNG được ghi lại khi khôi phục, dù có mặt trong file.
+ *
+ * `shareLink` là thông tin đăng nhập, không phải dữ liệu sổ. Cho nó đi theo
+ * đường khôi phục nghĩa là ai gửi được cho chủ nhà một file `.json` cũng cài
+ * được một cửa hậu: thêm một dòng với token họ tự chọn, đặt nhãn vô hại kiểu
+ * "Sao lưu tự động", rồi nhờ chủ nhà khôi phục. Từ giây đó họ đọc được cả sổ
+ * qua một link mà chủ nhà không nhớ đã tạo.
+ *
+ * Nên khôi phục để yên các link đang có: không xoá, không ghi đè. Chủ nhà
+ * muốn đổi thì vào Cài đặt, nơi mọi thao tác đều có ghi nhật ký.
+ */
+const KHONG_KHOI_PHUC: readonly TableName[] = ["shareLink"];
+
 export interface Backup {
   version: number;
   exportedAt: string;
@@ -95,12 +109,14 @@ export async function restoreBackup(raw: unknown, db: Db): Promise<RestoreReport
   const report: RestoreReport = { tables: [], total: 0 };
 
   await db.$transaction(async (tx) => {
+    const canGhi = TABLES.filter((t) => !KHONG_KHOI_PHUC.includes(t));
+
     // Xoá theo thứ tự ngược: con trước, cha sau.
-    for (const table of [...TABLES].reverse()) {
+    for (const table of [...canGhi].reverse()) {
       const model = (tx as unknown as Record<string, { deleteMany: () => Promise<unknown> }>)[table]!;
       await model.deleteMany();
     }
-    for (const table of TABLES) {
+    for (const table of canGhi) {
       const list = (backup.rows?.[table] ?? []).map(decode) as Record<string, unknown>[];
       if (list.length === 0) continue;
       const model = (tx as unknown as Record<string, { create: (a: unknown) => Promise<unknown> }>)[

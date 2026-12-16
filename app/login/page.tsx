@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { checkOwnerPassword, endSession, getSession, startSession } from "@/lib/auth";
+import { ghiNhanDung, ghiNhanSai, kiemTruocKhiThu } from "@/lib/login-guard";
 import { oidcEnabled } from "@/lib/oidc";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
@@ -24,8 +25,19 @@ const KC_ERRORS: Record<string, string> = {
 
 async function login(formData: FormData): Promise<void> {
   "use server";
+
+  // Kiểm khoá trước khi so mật khẩu. Đang bị khoá thì đừng so — so rồi mới
+  // từ chối là vẫn cho kẻ dò biết đúng hay sai qua thời gian đáp.
+  const khoa = await kiemTruocKhiThu();
+  if (khoa.khoa) redirect(`/login?error=khoa&phut=${khoa.phutConLai}`);
+
   const password = String(formData.get("password") ?? "");
-  if (!checkOwnerPassword(password)) redirect("/login?error=1");
+  if (!checkOwnerPassword(password)) {
+    await ghiNhanSai();
+    redirect("/login?error=1");
+  }
+
+  await ghiNhanDung();
   await startSession({ role: "owner" });
   redirect("/");
 }
@@ -39,13 +51,13 @@ async function logout(): Promise<void> {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; kc?: string }>;
+  searchParams: Promise<{ error?: string; kc?: string; phut?: string }>;
 }) {
   // Người đang xem qua link chia sẻ vẫn phải vào được đây để đăng nhập làm chủ
   // nhà, nên chỉ chuyển hướng khi đã là chủ nhà.
   const session = await getSession();
   if (session?.role === "owner") redirect("/");
-  const { error, kc } = await searchParams;
+  const { error, kc, phut } = await searchParams;
   const viaKeycloak = oidcEnabled();
   const kcError = kc ? (KC_ERRORS[kc] ?? "Đăng nhập không thành công.") : null;
 
@@ -104,7 +116,9 @@ export default async function LoginPage({
             />
             {error ? (
               <p id="login-error" role="alert" className="mt-2 text-xs text-danger">
-                Mật khẩu không đúng.
+                {error === "khoa"
+                  ? `Sai nhiều lần quá nên tạm khoá. Thử lại sau ${phut ?? "ít"} phút nữa.`
+                  : "Mật khẩu không đúng."}
               </p>
             ) : null}
             <Button type="submit" variant="primary" className="mt-4 w-full justify-center">

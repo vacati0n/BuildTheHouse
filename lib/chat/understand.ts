@@ -37,6 +37,28 @@ function describe(count: number): string {
   return count === 1 ? "một khoản" : `${count} khoản`;
 }
 
+/**
+ * Đổi lỗi của SDK thành một câu cố định.
+ *
+ * `error.message` của SDK có thể mang theo mã lỗi, tên model, và đôi khi cả
+ * mẩu thân yêu cầu mà API trả lại — tức là mẩu sổ chi của nhà này. Câu trả lời
+ * của trợ lý thì người xem qua link chia sẻ cũng đọc được. `lib/actions/receipt.ts`
+ * đã làm đúng việc này từ đầu; chỗ này bị bỏ sót.
+ *
+ * Chi tiết thật vẫn ghi ra console cho người chạy máy chủ đọc.
+ */
+function lyDoNgan(e: unknown): string {
+  console.error("[tro-ly] goi Claude that bai:", e);
+
+  const msg = e instanceof Error ? e.message : "";
+  if (/401|unauthor|api.?key/i.test(msg)) return "khoá API không dùng được";
+  if (/429|rate.?limit/i.test(msg)) return "gọi hơi nhiều, đang bị chặn tạm";
+  if (/timeout|ETIMEDOUT|ECONNRESET|fetch failed|ENOTFOUND/i.test(msg))
+    return "không nối được mạng";
+  if (/5\d\d|overloaded/i.test(msg)) return "phía Claude đang quá tải";
+  return "không rõ lý do";
+}
+
 export async function understand(
   text: string,
   ref: RefData,
@@ -65,7 +87,7 @@ export async function understand(
         messages: opts.messages,
       });
     } catch (e) {
-      const why = e instanceof Error ? e.message : "không rõ lý do";
+      const why = lyDoNgan(e);
       return {
         reply: `Không gọi được Claude (${why}) nên mình chưa tra được sổ. Thử lại sau một chút nhé.`,
         drafts: [],
@@ -97,7 +119,7 @@ export async function understand(
       }
       return answer;
     } catch (e) {
-      const why = e instanceof Error ? e.message : "không rõ lý do";
+      const why = lyDoNgan(e);
       if (pass.drafts.length > 0) {
         return {
           reply: `Không gọi được Claude (${why}), nên mình đoán tạm bằng từ khoá. Kiểm lại giúp mình.`,

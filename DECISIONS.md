@@ -881,3 +881,55 @@ Không vá bằng một regex thứ hai đặt trong `lib/receipt/`: đó đúng
 "hai bộ đoán song song" vừa tránh ở trên. Chỗ sửa đúng là làm `DEPOSIT_RE` và
 `UNPAID_RE` bỏ dấu, và sửa ở đó thì Nhập nhanh được lợi theo — nhưng đó là đụng
 vào đường đi của một tính năng đang chạy, để một đợt riêng.
+
+### Sáu lỗ hổng từ đợt soát bảo mật — đã vá
+
+Một agent soát riêng toàn bộ `lib/`, `app/`, `backend/` và lịch sử git. Phần
+lớn các vùng ra sạch (phân quyền Server Action, OIDC/PKCE, kiểm ảnh tải lên,
+đường ghi dữ liệu, không có SQL injection, không có XSS). Sáu chỗ thủng thật:
+
+**Vai trò lấy từ cookie, không từ database.** `getSession()` chỉ kiểm dòng
+`AuthSession` còn tồn tại rồi trả về vai trò đọc từ cookie. Cookie được ký nên
+không giả được, nhưng nó ghi lại vai trò ở **thời điểm đăng nhập** và không bao
+giờ tự đổi. Hạ quyền một người trong Keycloak, vô hiệu hoá tài khoản họ, hay
+bấm "Logout all sessions" đều **không có tác dụng gì** — họ giữ nguyên quyền cũ
+tới khi cookie hết 30 ngày. Nguy nhất là nó im lặng: chủ nhà tin là đã thu hồi.
+Nay vai trò đọc từ `AuthSession.roles`, và phiên có hạn tuyệt đối 7 ngày tính
+từ lúc đăng nhập.
+
+**Một cú bấm link chia sẻ đá chủ nhà ra khỏi phiên.** Chỗ dọn phiên mồ côi
+(viết ở mục trên) không phân biệt phiên mới là loại gì. Phiên link chia sẻ
+không có `sid`, nên điều kiện luôn đúng khi chủ nhà đang đăng nhập — gửi cho họ
+cái link, họ bấm, phiên Keycloak của họ bị xoá và họ tụt xuống chỉ-xem. Cookie
+`SameSite=Lax` vẫn được gửi trong điều hướng cấp cao nhất nên không cần gì thêm.
+Nay chỉ dọn khi **cả hai** phiên đều là phiên Keycloak.
+
+**`/api/audit` mở cho người xem.** Chỉ kiểm đã đăng nhập, không kiểm vai trò.
+Mã của từng khoản chi có sẵn trong payload gửi xuống trình duyệt, nên người cầm
+link chia sẻ mở DevTools là đọc được giá cũ trước khi đính chính, khoản đã bị
+xoá, lần chuyển hạng mục — những thứ màn hình chỉ-xem cố ý không hiện.
+
+**Cookie không có hạn trong chính nó.** Payload chỉ là `{"role":"owner"}`. Lộ
+một lần là dùng được **vĩnh viễn**: đăng xuất không ảnh hưởng (chỉ xoá cookie ở
+máy người dùng), đổi mật khẩu không ảnh hưởng, cách duy nhất cắt được là đổi
+`AUTH_SECRET` — tức đá luôn mọi phiên. Nay payload mang `iat`, và cookie phát
+trước khi có nó coi như hết hạn.
+
+**`/login` không giới hạn số lần thử.** Không đếm, không khoá, không chậm lại.
+Đây là cửa vào mặc định khi chưa dựng Keycloak. Nay khoá sau 8 lần sai trong 15
+phút, cộng một bộ đếm chung — đếm theo IP một mình thì né được, vì
+`x-forwarded-for` do bên gửi đặt. Trần chung rộng hơn hẳn trần theo IP, để kẻ
+dò không khoá được cửa của chủ nhà thật.
+
+**Khôi phục sao lưu ghi lại cả link chia sẻ.** Ai gửi được cho chủ nhà một file
+`.json` cũng cài được cửa hậu: thêm một dòng `shareLink` với token họ tự chọn,
+nhãn vô hại kiểu "Sao lưu tự động". Link chia sẻ là thông tin đăng nhập, không
+phải dữ liệu sổ — nay khôi phục để yên các link đang có.
+
+Cộng hai chỗ nhỏ: `understand.ts` đẩy nguyên `error.message` của SDK ra câu trả
+lời (có thể mang mẩu thân yêu cầu, mà người xem qua link cũng đọc được), và
+`receiptReadingAvailable()` thiếu `requireOwner()`.
+
+Còn chưa vá, đã ghi lại: `ShareLink` không có hạn dùng; `applyProposal` cho qua
+`check` rỗng; `applyImport` tin hoàn toàn dữ liệu client gửi lên; chưa giới hạn
+độ dài văn bản khi ghi.

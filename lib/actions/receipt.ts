@@ -28,6 +28,9 @@ import type { ActionResult } from "./shared";
 
 /** Chưa có khoá thì nói thẳng, đừng để chủ nhà chọn ảnh xong mới biết. */
 export async function receiptReadingAvailable(): Promise<boolean> {
+  // Server Action là điểm vào HTTP thật, không phải hàm nội bộ của màn hình.
+  // Không chốt ở đây thì người lạ hỏi được "khoá API đã cắm chưa".
+  await requireOwner();
   return hasClaude();
 }
 

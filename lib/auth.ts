@@ -36,6 +36,16 @@ export function mapRealmRoles(roles: string[]): Role | null {
 const COOKIE = "qlxn_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 ngày
 
+/**
+ * Hạn tuyệt đối của một phiên Keycloak, tính từ lúc đăng nhập.
+ *
+ * Cookie sống 30 ngày để người dùng khỏi phải đăng nhập lại mỗi lần mở app,
+ * nhưng một phiên thì không nên sống lâu như thế: càng lâu thì khoảng thời
+ * gian giữa "thu hồi quyền" và "quyền thật sự mất" càng dài. Bảy ngày là chỗ
+ * đứng giữa — vẫn tiện, mà kẻ bị cắt quyền không giữ được quyền cả tháng.
+ */
+const HAN_PHIEN_MS = 7 * 24 * 60 * 60 * 1000;
+
 function secret(): string {
   const s = process.env.AUTH_SECRET;
   if (!s || s.length < 16) {
@@ -55,8 +65,23 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ba, bb);
 }
 
+/**
+ * Cookie mang theo thời điểm phát (`iat`).
+ *
+ * Không có nó thì một cookie đã ký là **vĩnh viễn**: lộ một lần là dùng được
+ * mãi mãi, bấm Đăng xuất không ảnh hưởng gì (đăng xuất chỉ xoá cookie ở máy
+ * người dùng, bản sao của kẻ khác vẫn sống), đổi mật khẩu cũng không, và cách
+ * duy nhất cắt được là đổi AUTH_SECRET — tức đá luôn mọi phiên đang chạy.
+ * Riêng phiên đăng nhập bằng mật khẩu không có dòng nào trong database để mà
+ * xoá, nên `iat` là chốt duy nhất của nó.
+ */
+interface CookiePayload extends Session {
+  iat: number;
+}
+
 function serialize(session: Session): string {
-  const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
+  const body: CookiePayload = { ...session, iat: Date.now() };
+  const payload = Buffer.from(JSON.stringify(body)).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
 
@@ -68,8 +93,17 @@ function deserialize(raw: string | undefined): Session | null {
   const mac = raw.slice(dot + 1);
   if (!safeEqual(mac, sign(payload))) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Session;
-    return parsed.role === "owner" || parsed.role === "viewer" ? parsed : null;
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as Partial<CookiePayload>;
+    if (parsed.role !== "owner" && parsed.role !== "viewer") return null;
+
+    // Cookie cũ (phát trước khi có `iat`) coi như hết hạn: thà bắt đăng nhập
+    // lại một lần còn hơn để một cookie không hạn sống tiếp.
+    if (typeof parsed.iat !== "number") return null;
+    if (Date.now() - parsed.iat > MAX_AGE * 1000) return null;
+
+    return parsed as Session;
   } catch {
     return null;
   }
@@ -85,10 +119,27 @@ export async function getSession(): Promise<Session | null> {
   if (session.sid) {
     const row = await prisma.authSession.findUnique({
       where: { id: session.sid },
-      select: { id: true },
+      select: { id: true, roles: true, createdAt: true },
     });
     if (!row) return null;
-    return session;
+
+    // Vai trò lấy từ DATABASE, không lấy từ cookie. Cookie được ký nên không
+    // giả được, nhưng nó ghi lại vai trò ở thời điểm ĐĂNG NHẬP và không bao
+    // giờ tự đổi. Tin nó nghĩa là hạ quyền một người trong Keycloak xong họ
+    // vẫn giữ nguyên quyền cũ cho tới khi cookie hết hạn — tức là chủ nhà mất
+    // hẳn khả năng thu hồi, mà lại tưởng đã thu hồi xong.
+    const vaiTro = mapRealmRoles(row.roles.split(",").filter(Boolean));
+    if (!vaiTro) return null;
+
+    // Hạn tuyệt đối. Không có nó thì một phiên mở ra là sống đủ 30 ngày của
+    // cookie, bất kể Keycloak nghĩ gì — realm đặt ssoSessionMaxLifespan 10
+    // tiếng mà app không đọc con số đó, nên app phải tự có trần của mình.
+    if (Date.now() - row.createdAt.getTime() > HAN_PHIEN_MS) {
+      await prisma.authSession.deleteMany({ where: { id: session.sid } });
+      return null;
+    }
+
+    return { ...session, role: vaiTro };
   }
 
   // Link chia sẻ có thể bị thu hồi bất cứ lúc nào.
@@ -116,8 +167,15 @@ export async function startSession(session: Session): Promise<void> {
   // Chỉ dọn ĐÚNG dòng của cookie này, không dọn mọi phiên cùng tên người dùng:
   // chủ nhà mở sổ trên máy tính ở nhà không có lý do gì phải đá cái điện thoại
   // đang dùng ngoài công trường ra ngoài.
+  //
+  // Chỉ dọn khi phiên MỚI cũng là phiên Keycloak. Nếu không có điều kiện này
+  // thì một cú bấm vào link chia sẻ sẽ xoá phiên đăng nhập của chủ nhà: cookie
+  // SameSite=Lax vẫn được gửi trong điều hướng cấp cao nhất, nên chỉ cần gửi
+  // cho họ cái link là đá được họ ra ngoài và hạ họ xuống chỉ-xem. Phiên link
+  // chia sẻ không có `sid`, nên nó chẳng bỏ lại refresh token nào — không có
+  // gì để dọn, và cũng không có quyền dọn thứ của người khác.
   const truoc = deserialize(store.get(COOKIE)?.value);
-  if (truoc?.sid && truoc.sid !== session.sid) {
+  if (session.sid && truoc?.sid && truoc.sid !== session.sid) {
     await prisma.authSession.deleteMany({ where: { id: truoc.sid } });
   }
 

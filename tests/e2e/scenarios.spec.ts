@@ -311,9 +311,14 @@ test("8b — trợ lý không bịa: câu không hiểu thì không tạo khoả
   await box.fill("mình còn bao nhiêu tiền?");
   await box.press("Enter");
 
-  // Không có API key trong môi trường kiểm thử, nên bot phải nói thật là chưa
-  // hiểu, chứ không được đoán bừa ra một khoản chi.
-  await expect(page.getByText(/chưa hiểu/)).toBeVisible({ timeout: 20_000 });
+  // Đây là câu HỎI, không phải câu ghi chi. Không có API key trong môi trường
+  // kiểm thử nên trợ lý phải nói thật là thiếu khoá — tuyệt đối không được
+  // quay sang đoán bừa ra một khoản chi tên "mình còn bao nhiêu tiền".
+  //
+  // Trước khi có vòng lặp công cụ, câu này rơi vào bộ phân tích và bot trả lời
+  // "chưa hiểu". Giờ nó nhận ra là câu hỏi tra sổ nên trả lời khác, nhưng điều
+  // bài này canh thì không đổi: không có khoản chi nào được sinh ra.
+  await expect(page.getByText(/ANTHROPIC_API_KEY/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("region", { name: "Khoản chi chờ xác nhận" })).toHaveCount(0);
 
   await page.goto("/");
