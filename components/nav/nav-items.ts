@@ -18,6 +18,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/debts", label: "Công nợ", short: "Công nợ", icon: "debts" },
   { href: "/plan", label: "Kế hoạch mua", short: "Kế hoạch", icon: "plan" },
   { href: "/reports", label: "Báo cáo & dữ liệu", short: "Báo cáo", icon: "reports" },
+  // Đặt ngay trên "Cài đặt", không chen vào giữa các mục sổ sách: đây là việc
+  // của chủ nhà chứ không phải việc hằng ngày ngoài công trường. `MOBILE_TABS`
+  // vẫn đúng 5 mục đầu nên thanh tab của điện thoại không đổi một chút nào.
+  { href: "/du-an", label: "Dự án & thành viên", short: "Dự án", icon: "members" },
   { href: "/settings", label: "Cài đặt", short: "Cài đặt", icon: "settings" },
 ];
 

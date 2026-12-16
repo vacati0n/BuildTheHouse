@@ -19,7 +19,17 @@ import type { PrismaClient } from "@prisma/client";
  * Những chỗ chốt này KHÔNG với tới được, ghi ở cuối file.
  */
 
-/** 13 model mang cột `projectId` (15 model, trừ `Project` và `AuthSession`). */
+/**
+ * 14 model mang cột `projectId` (16 model, trừ `Project` và `AuthSession`).
+ *
+ * `Invite` nằm ở đây chứ không nằm cùng `Membership` trong tầng danh tính, dù
+ * nó cũng là chuyện "ai vào dự án nào". Lý do: chỉ ĐÚNG MỘT câu hỏi về lời mời
+ * đi ngang mọi dự án — "hash này thuộc dự án nào" — và câu đó đã có lối đi
+ * riêng bằng `unscopedPrisma`, y như `ShareLink.token`. Mọi câu còn lại (liệt
+ * kê, thu hồi, dọn link hết hạn) đều nằm GỌN trong một dự án, nên để lớp bọc
+ * lọc giúp thì chủ nhà A không có đường thu hồi lời mời của chủ nhà B, kể cả
+ * khi biết id. Xếp nó vào tầng danh tính là tự tay bỏ chốt đó đi.
+ */
 export const SCOPED_MODELS = [
   "CategoryGroup",
   "Item",
@@ -34,6 +44,7 @@ export const SCOPED_MODELS = [
   "AuditLog",
   "KeywordRule",
   "ShareLink",
+  "Invite",
 ] as const;
 
 const SCOPED = new Set<string>(SCOPED_MODELS);
@@ -235,11 +246,12 @@ export function projectDbFrom<T extends PrismaClient>(client: T, projectId: stri
  *    nó không biết dự án đang mở có đúng là dự án người dùng được phép mở hay
  *    không. Kiểm `Membership` là việc của tầng Server Action.
  *
- * 5. Tra `ShareLink` theo `token` vẫn phải đi bằng `unscopedPrisma` — tra token
- *    LÀ cách tìm ra dự án, nên lọc theo dự án ở đó là con gà và quả trứng. Nay
- *    chỉ còn đúng hai lời gọi như thế, cả hai đều viết rõ `unscopedPrisma` tại
- *    chỗ (`lib/auth.ts` và `app/share/[token]/route.ts`), thay cho ngoại lệ
- *    mù chạy ngầm trong lớp bọc như đợt trước.
+ * 5. Tra `ShareLink` theo `token` — và `Invite` theo `tokenHash` — vẫn phải đi
+ *    bằng `unscopedPrisma`: tra token LÀ cách tìm ra dự án, nên lọc theo dự án
+ *    ở đó là con gà và quả trứng. Mọi lời gọi như thế đều viết rõ
+ *    `unscopedPrisma` tại chỗ, kèm một dòng nói ai được phép và kiểm ở đâu,
+ *    thay cho ngoại lệ mù chạy ngầm trong lớp bọc như đợt trước. Danh sách đầy
+ *    đủ các lối đi vòng ấy nằm ở đầu `lib/projects.ts`.
  *
  * 6. Client KHÔNG bọc: `unscopedPrisma` trong `lib/db.ts` vẫn thấy mọi dự án.
  *    Nó tồn tại cho seed và sao lưu. Import nó trong `app/` là tự mở cửa.

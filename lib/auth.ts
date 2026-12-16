@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma, unscopedPrisma, withProject } from "./db";
+import { redeemInvite, takeRememberedInvite } from "./invites";
 
 /**
  * Xác thực tối giản cho 1 chủ sở hữu + link chia sẻ chỉ xem (mục 2, 6.8, 7).
@@ -147,8 +148,13 @@ const LOCAL_SUBJECT = "owner";
  * đúng một mật khẩu. Nhờ vậy cả hai cửa đi chung một đường kiểm `Membership`,
  * không phải viết hai nhánh rồi quên vá một nhánh.
  *
- * Trả `null` cho người xem qua link chia sẻ: họ không có tài khoản, và cũng
- * không cần — chính cái token là giấy phép.
+ * CẨN THẬN khi gọi hàm này từ chỗ mới. Nó KHÔNG nhận ra người xem qua link
+ * chia sẻ: phiên ấy không có `sid`, nên hàm rơi vào nhánh cuối và trả về danh
+ * tính `local/owner` — tức là tài khoản của cửa mật khẩu, một người hoàn toàn
+ * khác. Hôm nay vô hại vì `getSessionState()` xử nhánh link chia sẻ TRƯỚC khi
+ * tới đây, nhưng đó là một chốt nằm ở chỗ khác, không nằm trong hàm này.
+ * Chỗ gọi mới phải tự loại phiên link chia sẻ ra trước — `requireAccount()`
+ * làm đúng thế, bằng cách đi qua `getSessionState()` chứ không gọi thẳng.
  */
 function identityOf(sid: string | undefined, username: string | undefined):
   | { issuer: string; subject: string }
@@ -187,6 +193,14 @@ async function accountFor(issuer: string, subject: string): Promise<string> {
  * Ngày có dự án thứ hai, luật tự tắt: người mới đăng nhập sẽ không có dự án nào
  * và phải được mời. Đó là hành vi đúng, và nó bật lên mà không cần ai nhớ sửa
  * chỗ này — thà không cho vào còn hơn đoán xem họ thuộc nhà ai.
+ *
+ * ĐỢT GIAO DIỆN DỰ ÁN: luật này không đổi một dòng, nhưng HẬU QUẢ của nó thì
+ * đổi hẳn, vì nay app tạo được dự án thứ hai ngay trên màn hình. Trước đợt
+ * này, "không ra được dự án nào" trôi thẳng thành `getSession() === null`, và
+ * người dùng bị đá về `/login` mà không hiểu vì sao — họ vừa đăng nhập xong
+ * cơ mà. Nên `getSessionState()` bên dưới tách hẳn trường hợp ấy ra thành một
+ * trạng thái riêng, `"no-project"`, để trang `/chua-co-du-an` nói rõ họ đang
+ * thiếu cái gì (một lời mời) chứ không im lặng đẩy họ đi.
  */
 async function bootstrapMembership(accountId: string, role: Role): Promise<string | null> {
   // Đếm dự án là câu hỏi đi ngang mọi dự án, nên phải hỏi bằng client không bọc.
@@ -206,6 +220,26 @@ interface Resolved {
   projectId: string;
   role: Role;
 }
+
+/**
+ * Ba kết cục của một lần giải dự án — và chúng KHÔNG được gộp làm một.
+ *
+ * Trước đợt này cả ba đều là `null`, nên tầng trên chỉ biết "không vào được"
+ * mà không biết vì sao. Hai trong ba lý do dẫn tới hai màn hình khác hẳn nhau:
+ *
+ *  - `denied`  — có dự án, nhưng không phải cái cookie đang xin (cookie bị sửa
+ *                tay, hoặc quyền vừa bị thu hồi). Phải MẤT PHIÊN. Nếu lặng lẽ
+ *                tụt về dự án của chính họ thì ta đang dạy người ta rằng sửa
+ *                cookie chẳng mất gì.
+ *  - `no-project` — danh tính có thật, đăng nhập thật, nhưng chưa ai mời vào
+ *                đâu cả. Đây KHÔNG phải lỗi, và tống họ về `/login` là một lỗi
+ *                câm: họ vừa đăng nhập xong, đăng nhập lại cũng ra đúng chỗ
+ *                này. Họ cần một lời mời, và phải có người nói ra điều đó.
+ */
+export type ProjectResolution =
+  | ({ kind: "ok"; accountId: string } & Resolved)
+  | { kind: "no-project"; accountId: string }
+  | { kind: "denied" };
 
 /**
  * Dự án mà phiên này được phép mở, và vai trò thật trên dự án đó.
@@ -231,8 +265,30 @@ export async function resolveProject(
   username: string | undefined,
   wanted: string | undefined,
 ): Promise<Resolved | null> {
+  const r = await resolveProjectState(realmRole, sid, username, wanted);
+  return r.kind === "ok" ? { projectId: r.projectId, role: r.role } : null;
+}
+
+/**
+ * Như `resolveProject`, nhưng nói rõ VÌ SAO khi không mở được.
+ *
+ * Toàn bộ phần kiểm quyền nằm ở đây; `resolveProject` chỉ là lớp mỏng bóp ba
+ * kết cục xuống còn `Resolved | null` cho 4 chỗ gọi cũ (và cho bộ kiểm
+ * `tests/unit/project-context.test.ts`, vốn hỏi thẳng nó).
+ *
+ * `prisma.membership` ở dưới KHÔNG được lớp bọc lọc — `Membership` nằm trong
+ * `IDENTITY_MODELS`, vì đây chính là chỗ người ta TÌM RA mình thuộc dự án nào.
+ * Chốt thay thế: câu truy vấn lọc theo `accountId`, và `accountId` giải ra từ
+ * `(issuer, subject)` của phiên, không phải từ thứ gì người dùng gửi lên.
+ */
+export async function resolveProjectState(
+  realmRole: Role,
+  sid: string | undefined,
+  username: string | undefined,
+  wanted: string | undefined,
+): Promise<ProjectResolution> {
   const identity = identityOf(sid, username);
-  if (!identity) return null;
+  if (!identity) return { kind: "denied" };
 
   const accountId = await accountFor(identity.issuer, identity.subject);
   let rows = await prisma.membership.findMany({
@@ -243,23 +299,51 @@ export async function resolveProject(
 
   if (rows.length === 0) {
     const first = await bootstrapMembership(accountId, realmRole);
-    if (!first) return null;
+    // Chưa thuộc dự án nào, mà hệ thống có 0 hoặc ≥2 dự án nên luật cấp-dự-án
+    // -đầu-tiên không bật. Đây là người cần một lời mời, không phải kẻ gian.
+    if (!first) return { kind: "no-project", accountId };
     rows = [{ projectId: first, role: realmRole === "owner" ? "OWNER" : "VIEWER" }];
   }
 
   const chosen = wanted ? rows.find((r) => r.projectId === wanted) : rows[0];
-  if (!chosen) return null;
+  // CÓ dự án, nhưng không phải cái đang xin. Khác hẳn trường hợp trên.
+  if (!chosen) return { kind: "denied" };
 
   const memberRole = mapMembershipRole(chosen.role);
-  if (!memberRole) return null;
+  if (!memberRole) return { kind: "denied" };
 
-  return { projectId: chosen.projectId, role: narrower(realmRole, memberRole) };
+  return {
+    kind: "ok",
+    accountId,
+    projectId: chosen.projectId,
+    role: narrower(realmRole, memberRole),
+  };
 }
 
+/**
+ * Ba trạng thái của một người mở app. Xem `ProjectResolution` để biết vì sao
+ * "chưa đăng nhập" và "đăng nhập rồi nhưng chưa thuộc dự án nào" phải là hai
+ * thứ khác nhau.
+ *
+ * `accountId` đi kèm vì những việc ĐI NGANG MỌI DỰ ÁN (xem `lib/projects.ts`)
+ * đều cần nó, và nó phải được giải ra ở đây — từ cookie đã ký cộng dòng
+ * `AuthSession` — chứ không bao giờ nhận từ tham số của một Server Action.
+ * `null` nghĩa là phiên này không có tài khoản nào: người xem qua link chia sẻ.
+ */
+export type SessionState =
+  | { kind: "none" }
+  | { kind: "no-project"; accountId: string; role: Role; sid?: string; user?: string }
+  | { kind: "ok"; session: Session; accountId: string | null };
+
 export async function getSession(): Promise<Session | null> {
+  const state = await getSessionState();
+  return state.kind === "ok" ? state.session : null;
+}
+
+export async function getSessionState(): Promise<SessionState> {
   const store = await cookies();
   const session = deserialize(store.get(COOKIE)?.value);
-  if (!session) return null;
+  if (!session) return { kind: "none" };
 
   // Phiên Keycloak sống chừng nào dòng AuthSession còn đó. Xoá dòng là phiên
   // chết ngay, kể cả khi cookie vẫn còn hạn trong trình duyệt.
@@ -268,7 +352,7 @@ export async function getSession(): Promise<Session | null> {
       where: { id: session.sid },
       select: { id: true, roles: true, createdAt: true, username: true },
     });
-    if (!row) return null;
+    if (!row) return { kind: "none" };
 
     // Vai trò lấy từ DATABASE, không lấy từ cookie. Cookie được ký nên không
     // giả được, nhưng nó ghi lại vai trò ở thời điểm ĐĂNG NHẬP và không bao
@@ -276,24 +360,37 @@ export async function getSession(): Promise<Session | null> {
     // vẫn giữ nguyên quyền cũ cho tới khi cookie hết hạn — tức là chủ nhà mất
     // hẳn khả năng thu hồi, mà lại tưởng đã thu hồi xong.
     const vaiTro = mapRealmRoles(row.roles.split(",").filter(Boolean));
-    if (!vaiTro) return null;
+    if (!vaiTro) return { kind: "none" };
 
     // Hạn tuyệt đối. Không có nó thì một phiên mở ra là sống đủ 30 ngày của
     // cookie, bất kể Keycloak nghĩ gì — realm đặt ssoSessionMaxLifespan 10
     // tiếng mà app không đọc con số đó, nên app phải tự có trần của mình.
     if (Date.now() - row.createdAt.getTime() > HAN_PHIEN_MS) {
       await prisma.authSession.deleteMany({ where: { id: session.sid } });
-      return null;
+      return { kind: "none" };
     }
 
-    const open = await resolveProject(vaiTro, session.sid, row.username, session.projectId);
-    if (!open) return null;
-    return { ...session, role: open.role, projectId: open.projectId };
+    const open = await resolveProjectState(vaiTro, session.sid, row.username, session.projectId);
+    if (open.kind === "denied") return { kind: "none" };
+    if (open.kind === "no-project") {
+      return {
+        kind: "no-project",
+        accountId: open.accountId,
+        role: vaiTro,
+        sid: session.sid,
+        user: row.username,
+      };
+    }
+    return {
+      kind: "ok",
+      accountId: open.accountId,
+      session: { ...session, role: open.role, projectId: open.projectId },
+    };
   }
 
   // Link chia sẻ có thể bị thu hồi bất cứ lúc nào.
   if (session.role === "viewer") {
-    if (!session.token) return null;
+    if (!session.token) return { kind: "none" };
     // Tra token là cách TÌM RA dự án, nên nó phải đi bằng client không bọc —
     // lọc theo dự án ở đây là con gà và quả trứng. Đây là lời gọi `shareLink`
     // duy nhất trong cây mã được phép không lọc, cùng với lời gọi sinh đôi của
@@ -302,16 +399,32 @@ export async function getSession(): Promise<Session | null> {
       where: { token: session.token },
       select: { projectId: true, revokedAt: true },
     });
-    if (!link || link.revokedAt) return null;
+    if (!link || link.revokedAt) return { kind: "none" };
     // Dự án lấy từ chính dòng link, không lấy từ cookie: cái token là giấy
     // phép, và nó chỉ mở được đúng một cánh cửa.
-    return { ...session, role: "viewer", projectId: link.projectId };
+    //
+    // `accountId: null` — người xem qua link chia sẻ KHÔNG có tài khoản, và
+    // cũng không cần. Hệ quả: mọi việc đi ngang dự án (chuyển dự án, tạo dự
+    // án, mời người) đều từ chối họ ngay ở `requireAccount()`, chứ không phải
+    // từ chối muộn ở tầng database. Xem ghi chú ở `identityOf()`.
+    return {
+      kind: "ok",
+      accountId: null,
+      session: { ...session, role: "viewer", projectId: link.projectId },
+    };
   }
 
   // Cửa mật khẩu `OWNER_PASSWORD`.
-  const open = await resolveProject("owner", undefined, undefined, session.projectId);
-  if (!open) return null;
-  return { ...session, role: open.role, projectId: open.projectId };
+  const open = await resolveProjectState("owner", undefined, undefined, session.projectId);
+  if (open.kind === "denied") return { kind: "none" };
+  if (open.kind === "no-project") {
+    return { kind: "no-project", accountId: open.accountId, role: "owner" };
+  }
+  return {
+    kind: "ok",
+    accountId: open.accountId,
+    session: { ...session, role: open.role, projectId: open.projectId },
+  };
 }
 
 export async function startSession(session: SessionInput): Promise<void> {
@@ -356,6 +469,28 @@ export async function startSession(session: SessionInput): Promise<void> {
       });
       return link?.projectId;
     }
+
+    // Vừa bấm vào một link mời rồi mới đăng nhập? Tiêu nó ở đây.
+    //
+    // Đây là chỗ đúng chứ không phải chỗ tiện: "phiên này mở dự án nào" được
+    // quyết đúng một lần, ngay tại đây, và một lời mời vừa nhận chính là câu
+    // trả lời mới cho câu hỏi ấy. Nhét việc này vào trang đăng nhập thì phải
+    // nhét vào CẢ HAI trang (mật khẩu và OIDC) rồi quên một trong hai.
+    //
+    // `takeRememberedInvite()` xoá cookie ngay lần đọc đầu, nên dù nhận hỏng
+    // cũng không còn một bí mật nằm lại trong trình duyệt. Nhận hỏng thì đi
+    // tiếp xuống `resolveProjectState` như không có gì — người dùng sẽ thấy lý
+    // do thật khi họ mở lại chính cái link đó.
+    const tokenMoi = await takeRememberedInvite();
+    if (tokenMoi) {
+      const identity = identityOf(session.sid, session.user);
+      if (identity) {
+        const accountId = await accountFor(identity.issuer, identity.subject);
+        const nhan = await redeemInvite(tokenMoi, accountId);
+        if (nhan.ok) return nhan.projectId;
+      }
+    }
+
     const open = await resolveProject(session.role, session.sid, session.user, undefined);
     return open?.projectId;
   };
@@ -407,6 +542,66 @@ export async function requireOwner(): Promise<Session> {
     throw new Error("Link chia sẻ chỉ xem — không sửa được dữ liệu.");
   }
   return session;
+}
+
+/**
+ * Danh tính của người đang đăng nhập, KHÔNG kèm dự án nào.
+ *
+ * Mọi việc đi ngang mọi dự án đều bắt đầu từ đây: liệt kê dự án của tôi,
+ * chuyển dự án, tạo dự án mới. Những việc ấy không dùng được `ownerAction()`
+ * vì `ownerAction` mở `withProject(session.projectId)` — mà người chưa thuộc
+ * dự án nào thì không có `session.projectId`, và "tạo dự án mới" thì theo định
+ * nghĩa nằm ngoài mọi dự án.
+ *
+ * Nên `requireAccount()` là cái cổng thay thế, và nó phải chặn đủ ba thứ:
+ *  1. chưa đăng nhập;
+ *  2. đang xem qua LINK CHIA SẺ — phiên ấy không có tài khoản nào cả, và nếu
+ *     không chặn ở đây thì `identityOf()` sẽ gán nhầm cho nó danh tính
+ *     `local/owner` của cửa mật khẩu (xem ghi chú ở `identityOf`);
+ *  3. vai trò realm không cho sửa — chuyện ấy để người gọi tự quyết, vì "xem
+ *     danh sách dự án của tôi" thì người chỉ-xem vẫn được, còn "tạo dự án
+ *     mới" thì không.
+ */
+export interface AccountHandle {
+  accountId: string;
+  /** Vai trò realm/mật khẩu, CHƯA giao với vai trò trên dự án nào. */
+  role: Role;
+  sid?: string;
+  user?: string;
+  /** Dự án đang mở, nếu có. `undefined` khi tài khoản chưa thuộc dự án nào. */
+  projectId?: string;
+}
+
+export async function currentAccount(): Promise<AccountHandle | null> {
+  const state = await getSessionState();
+  if (state.kind === "none") return null;
+  if (state.kind === "no-project") {
+    return {
+      accountId: state.accountId,
+      role: state.role,
+      sid: state.sid,
+      user: state.user,
+    };
+  }
+  // Người xem qua link chia sẻ: `accountId` là null, không có tài khoản nào.
+  if (state.accountId === null) return null;
+  return {
+    accountId: state.accountId,
+    role: state.session.role,
+    sid: state.session.sid,
+    user: state.session.user,
+    projectId: state.session.projectId,
+  };
+}
+
+export async function requireAccount(): Promise<AccountHandle> {
+  const acc = await currentAccount();
+  if (!acc) {
+    throw new Error(
+      "Việc này cần một tài khoản đăng nhập. Link chia sẻ chỉ xem được số, không vào được dự án.",
+    );
+  }
+  return acc;
 }
 
 export async function isReadOnly(): Promise<boolean> {

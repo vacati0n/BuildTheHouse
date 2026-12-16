@@ -50,6 +50,7 @@ model Project {
   updatedAt      DateTime @updatedAt
 
   memberships        Membership[]
+  invites            Invite[]
   categoryGroups     CategoryGroup[]
   items              Item[]
   vendors            Vendor[]
@@ -113,6 +114,53 @@ model Membership {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([accountId, projectId])
+  @@index([projectId])
+}
+
+/// Lời mời vào một dự án. Một link, dùng ĐÚNG MỘT LẦN, có hạn, thu hồi được.
+///
+/// Vì sao là model riêng chứ không phải thêm cột vào `ShareLink`: hai thứ nhìn
+/// giống nhau (token duy nhất toàn cục, `revokedAt`, tra bằng client không bọc)
+/// nhưng làm hai việc khác hẳn. `ShareLink` CHO XEM; `Invite` NÂNG QUYỀN — nó
+/// biến người lạ thành thành viên, có khi thành chủ nhà. Gộp vào một bảng thì
+/// hai đường `/share/<token>` và `/invite/<token>` cùng tra một chỗ, và chỉ cần
+/// một chỗ quên lọc `kind` là một link chỉ-xem mở được cửa nâng quyền. Hai bảng
+/// thì không có cái quên ấy.
+///
+/// `tokenHash` chứ không phải `token`: token thật KHÔNG bao giờ nằm trong
+/// database. Nó hiện ra đúng một lần, ngay sau khi tạo, để chủ nhà chép đi gửi.
+/// Đổi lại: mất link thì không xem lại được, phải thu hồi và tạo link khác.
+/// Đó là cái giá đúng cho một bí mật nâng quyền — ai đọc được file .db (bản sao
+/// lưu, máy bị mượn) cũng không có đường biến nó thành một lời mời dùng được.
+model Invite {
+  id        String @id @default(cuid())
+  projectId String @default("")
+  /// SHA-256 của token, dạng hex. Duy nhất TOÀN CỤC — tra hash chính là cách
+  /// tìm ra dự án, y như `ShareLink.token`.
+  tokenHash String @unique
+  /// Vai trò sẽ cấp khi nhận lời mời: OWNER | EDITOR | VIEWER.
+  /// Giao diện chỉ cho chọn OWNER hoặc VIEWER, vì `mapMembershipRole()` gộp
+  /// EDITOR vào "owner" — ba vai trò trong schema, hai vai trò trong app.
+  role      String @default("VIEWER")
+  /// Để chủ nhà nhớ đã gửi cho ai. KHÔNG chứa token.
+  label     String @default("")
+
+  createdAt DateTime  @default(now())
+  /// Bắt buộc có hạn. Một lời mời nâng quyền mà sống mãi thì bằng không có.
+  expiresAt DateTime
+  revokedAt DateTime?
+  /// Khác null nghĩa là đã dùng. Dùng một lần rồi là hết hiệu lực.
+  usedAt    DateTime?
+
+  /// Ai đã nhận lời mời này. Cố ý KHÔNG phải khoá ngoại: `Account` không mang
+  /// `projectId` nên không ghép được cặp `(projectId, id)` như 19 quan hệ kia,
+  /// mà một khoá ngoại đơn ở đây sẽ là quan hệ nội bộ DUY NHẤT không ghép cặp —
+  /// một ngoại lệ phải nhớ. Đây chỉ là vết ghi cho chủ nhà xem, không ai đi
+  /// ngược từ nó ra quyền gì cả.
+  usedByAccountId String?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
   @@index([projectId])
 }
 

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { checkOwnerPassword, endSession, getSession, startSession } from "@/lib/auth";
+import { checkOwnerPassword, endSession, getSessionState, startSession } from "@/lib/auth";
 import { ghiNhanDung, ghiNhanSai, kiemTruocKhiThu } from "@/lib/login-guard";
 import { oidcEnabled } from "@/lib/oidc";
 import { Button } from "@/components/ui/button";
@@ -55,7 +55,12 @@ export default async function LoginPage({
 }) {
   // Người đang xem qua link chia sẻ vẫn phải vào được đây để đăng nhập làm chủ
   // nhà, nên chỉ chuyển hướng khi đã là chủ nhà.
-  const session = await getSession();
+  const state = await getSessionState();
+  // Đăng nhập thành công rồi mà chưa thuộc dự án nào thì ĐỪNG vẽ lại ô mật
+  // khẩu: người ta sẽ gõ lại và ra đúng chỗ này lần nữa. Trang
+  // `/chua-co-du-an` nói rõ họ đang thiếu một lời mời.
+  if (state.kind === "no-project") redirect("/chua-co-du-an");
+  const session = state.kind === "ok" ? state.session : null;
   if (session?.role === "owner") redirect("/");
   const { error, kc, phut } = await searchParams;
   const viaKeycloak = oidcEnabled();
