@@ -270,3 +270,27 @@ phía máy chủ. Thu hồi link thì người đang mở mất quyền ngay ở
 Ngoài lộ trình:
 
 - [x] Trợ lý ghi chi `/chat` — trò chuyện để ghi khoản chi
+- [~] App điện thoại iOS + Android (`mobile/`) — **đợt 1, chưa chạy trên máy thật**
+
+## App điện thoại (`mobile/`)
+
+App Expo (React Native) cho iOS và Android, để chủ nhà **chụp biên lai ngay ở
+công trường**. Đợt 1 mới có hai màn hình: Tổng quan và Biên lai.
+
+Cách chạy, cách build, và **danh sách thẳng thắn cái gì đã chạy thật / cái gì
+mới viết xong**: xem [mobile/README.md](mobile/README.md). Vì sao chọn Expo
+chứ không phải PWA hay Capacitor: xem [DECISIONS.md](DECISIONS.md).
+
+Phía máy chủ, app điện thoại dùng ba route mới dưới `/api/mobile/`. Chúng
+**không** đọc cookie mà nhận `Authorization: Bearer`, và **có kiểm chữ ký
+token** — ngược với đường web, vì token ở đây đi vào từ ngoài mạng.
+
+Một bước bắt buộc trước khi đăng nhập được từ điện thoại:
+
+```powershell
+cd backend
+bash infra/keycloak/setup-mobile-client.sh
+```
+
+Không chạy thì Keycloak từ chối ngay với "Tham số không hợp lệ: redirect_uri".
+Lý do vẫn là lý do cũ: file realm chỉ được nạp một lần lúc container sinh ra.

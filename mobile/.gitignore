@@ -1,0 +1,13 @@
+# Cache của Expo trên máy này. `devices.json` còn ghi id máy đã quét mã QR,
+# tức là dữ liệu riêng của từng người — không có lý do gì đưa lên git.
+.expo/
+expo-env.d.ts
+
+# Gói build ra từ `npm run build:android`.
+.export-android/
+dist/
+
+# Bản cài tải về từ EAS.
+*.apk
+*.aab
+*.ipa

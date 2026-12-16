@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "Chi phí xây nhà",
+    "slug": "xaynha-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "_ghiChu_scheme": "Deep link đưa người dùng từ cửa sổ đăng nhập của hệ điều hành quay về app. Đổi chuỗi này là phải chạy lại backend/infra/keycloak/setup-mobile-client.sh, nếu không Keycloak từ chối với 'Invalid parameter: redirect_uri'.",
+    "scheme": "xaynha",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.xaynha.sochi",
+      "infoPlist": {
+        "_ghiChu": "iOS hiện đúng mấy câu này trong hộp xin quyền. Viết mơ hồ thì vừa bị App Store trả về, vừa làm chủ nhà ngại bấm Cho phép.",
+        "NSCameraUsageDescription": "Dùng máy ảnh để chụp biên lai chuyển khoản, rồi đưa vào sổ chi.",
+        "NSPhotoLibraryUsageDescription": "Chọn ảnh biên lai đã chụp sẵn trong thư viện để đưa vào sổ chi.",
+        "_ghiChu_ats": "Máy chủ lúc phát triển chạy HTTP trong mạng nhà. iOS chặn HTTP mặc định, nên mở riêng cho mạng nội bộ. Lên thật thì máy chủ phải có HTTPS và dòng này phải bỏ đi.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "vn.xaynha.sochi",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#2F5D50"
+      },
+      "_ghiChu_quyen": "Android 13 trở lên không còn cần READ_EXTERNAL_STORAGE để chọn ảnh: expo-image-picker đi qua bộ chọn ảnh của hệ thống. Chỉ xin CAMERA, và chỉ xin lúc người dùng bấm Chụp.",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "web": {
+      "_ghiChu": "Bản web chỉ để chạy thử nhanh trên máy lập trình — nó KHÔNG phải sản phẩm. Bản web thật của dự án là app Next.js ở thư mục gốc.",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Chọn ảnh biên lai đã chụp sẵn trong thư viện để đưa vào sổ chi.",
+          "cameraPermission": "Dùng máy ảnh để chụp biên lai chuyển khoản, rồi đưa vào sổ chi."
+        }
+      ],
+      "expo-web-browser"
+    ],
+    "extra": {
+      "_ghiChu_mayChu": "Để trống thì app tự đoán địa chỉ máy chủ từ máy đang chạy `expo start` (xem src/cau-hinh.ts). Điền vào khi máy chủ nằm ở chỗ khác.",
+      "mayChu": ""
+    }
+  }
+}

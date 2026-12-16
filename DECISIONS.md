@@ -618,3 +618,148 @@ properties of undefined`.
 
 Cách cũ là dặn nhau "nhớ tắt dev trước". Lời dặn thì có ngày quên, nên nay
 Playwright đặt `NEXT_DIST_DIR=.next-e2e` và hai bên không còn chung thư mục.
+
+## App điện thoại — chọn Expo, không chọn PWA hay Capacitor
+
+### Capacitor loại vì app này không có bản dựng client để bọc
+
+Capacitor bọc một **thư mục tài sản tĩnh** vào vỏ native. App này không có thư
+mục đó và sẽ không bao giờ có: nó là Next.js App Router chạy Server Component
+và Server Action, với Prisma/SQLite nằm trong chính tiến trình máy chủ.
+`next build` cho ra một **máy chủ**, không phải một thư mục HTML. Chuyển sang
+`output: "export"` thì mất Server Action, tức là mất toàn bộ đường ghi dữ liệu
+— chính là thứ app điện thoại sinh ra để làm.
+
+Đường còn lại của Capacitor là trỏ `server.url` vào máy chủ thật, nhưng lúc đó
+nó chỉ còn là một vỏ mở URL, và cầm về đúng một thứ PWA đã có: cái icon ngoài
+màn hình chính. Chụp ảnh thì `<input type="file" capture>` trong WebView đã
+làm được, không cần plugin nào. Đổi lại, tiêm cầu nối native vào trang tải từ
+xa nghĩa là mọi lỗi XSS trên máy chủ đều với tới máy ảnh và hệ thống tệp của
+điện thoại. Vẫn cần máy Mac để build iOS, và App Store mục 4.2 từ chối vỏ
+WebView thuần.
+
+Nói ngắn: Capacitor không dở, nhưng kiến trúc server-rendered của app này làm
+bay mất đúng cái Capacitor giỏi.
+
+### PWA không bị loại — nó ở lại làm đường song song
+
+Bản web đã có manifest, service worker và trang offline từ Bước 7. Chụp ảnh
+chạy được trên cả hai hệ, và đăng nhập Keycloak chạy **y nguyên**, vì PWA vẫn
+là trình duyệt nên cookie `httpOnly` vẫn hoạt động. Công thêm gần bằng không.
+
+Không chọn làm hướng chính vì ba chỗ:
+
+- **Mất phiên trên iOS.** Cookie phiên đặt 30 ngày, nhưng ITP của Safari dọn
+  dữ liệu site sau 7 ngày không dùng. Chủ nhà mở sổ mỗi tuần một lần sẽ phải
+  đăng nhập lại gần như mỗi lần. Keychain thì không bị dọn.
+- **Không có hàng đợi ngoại tuyến.** Công trường sóng yếu là chuyện thường.
+  App server-rendered mất sóng là trang trắng; app native giữ tấm ảnh trong
+  máy rồi gửi sau. Đây là lý do nghiệp vụ mạnh nhất, mạnh hơn cả chuyện store.
+- **Cài đặt vòng vo trên iOS**: Safari → Share → Thêm vào màn hình chính.
+
+Nên PWA ở lại làm đường dự phòng, không bị gỡ.
+
+### Expo được chọn vì phần code đáng giá nhất không phải giao diện
+
+README đặt luật: "mọi con số hiển thị đều đi ra từ `lib/finance/`". Đó là
+TypeScript thuần, không dính UI, có 188 bài kiểm thử canh. Viết lại giao diện
+bằng React Native **không đụng tới một dòng nào** của nó — nó ở lại máy chủ,
+sau `/api/mobile/summary`, và phục vụ cả hai mặt. Thứ bị viết lại là tầng hiển
+thị, mà trong dự án này tầng đó là tầng rẻ nhất.
+
+Thêm ba lý do nữa: `eas build --platform ios` build iOS **không cần máy Mac**;
+`expo-auth-session` + `expo-secure-store` có sẵn đường đi đàng hoàng cho OIDC
+trên máy; và vẫn là TypeScript + React nên một mình nuôi được.
+
+Giá phải trả, nói thẳng: tầng giao diện thành codebase thứ hai. Tailwind không
+chạy, Recharts không chạy, Server Action không chạy. Đổi một nhãn phải sửa hai
+chỗ. Đó là cái giá đã biết trước.
+
+### Trên điện thoại thì PHẢI kiểm chữ ký token — ngược hẳn bản web
+
+Mục "Không kiểm chữ ký token ở phía web" ở trên vẫn đúng nguyên, và lý do của
+nó cũng vậy: token của bản web đến thẳng từ Keycloak qua kênh máy-chủ-tới-máy-
+chủ trong `exchangeCode()`, trình duyệt không bao giờ chạm vào. Cái gì mình tự
+đi lấy thì không phải hỏi lại xem có phải của mình không.
+
+Đường điện thoại đảo ngược đúng tiền đề ấy. App tự nói chuyện với Keycloak,
+giữ token trong Keychain, rồi gửi lên qua header `Authorization` — tức là một
+thứ đi vào từ ngoài mạng, do chương trình mình không kiểm soát gửi tới. Bỏ
+kiểm chữ ký ở đây nghĩa là ai cũng tự bịa được một JWT có
+`realm_access.roles = ["owner"]` và ghi đè sổ chi; không còn đăng nhập nữa.
+
+Backend .NET không gánh thay được: `/api/mobile/*` đọc thẳng SQLite của app
+Next.js, không đi qua backend.
+
+Nên `lib/mobile-auth.ts` tải JWKS của realm và kiểm thật: chữ ký, `exp`,
+`iss`, `azp`/`aud`, và `typ` (để refresh token không dùng thay access token
+được). Thuật toán chỉ nhận RS256/384/512 — đặc biệt từ chối `alg: "none"`.
+`tests/unit/mobile-auth.test.ts` có 16 bài và gần hết là các ca **từ chối**;
+ca "token thật thì vào được" chỉ có một, vì nếu chỉ kiểm mỗi ca đó thì một hàm
+`return { role: "owner" }` cũng qua.
+
+JWKS được nhớ lại giữa các request và chỉ tải lại khi gặp `kid` lạ. Tải ở mỗi
+request nghĩa là mỗi màn hình của điện thoại kéo theo một lượt gọi Keycloak
+nữa, và thêm một chỗ để hỏng khi Keycloak bận.
+
+### Lỗi làm mới token song song đi theo sang điện thoại
+
+Mục "Làm mới token: gộp các lần trùng nhau" ở trên mô tả một lỗi chập chờn:
+realm bật `revokeRefreshToken` với `maxReuse: 0`, nên hai lần làm mới song song
+thì lần thứ hai bị từ chối và phiên chết. Lỗi đó **không tự biến mất khi đổi
+framework** — nó là tính chất của realm, không phải của Next.js.
+
+Nên `mobile/src/auth/phien.tsx` chép đúng cách chữa: một `useRef` giữ lần làm
+mới đang chạy, ai đến sau thì chờ kết quả của người đi trước. Và vì vậy
+`src/api/goi.ts` **nhận `layToken` làm tham số** thay vì tự đọc kho token: tự
+đọc là mở ra một đường làm mới thứ hai không qua cái khoá đó.
+
+### File realm lại phải vá sống, lần thứ ba
+
+`setup-mobile-client.sh` thêm `xaynha://dang-nhap` vào `redirectUris` của
+client `xaynha-web`, vì cùng một lý do đã khiến `setup-login-flows.sh` và
+`setup-smtp.sh` tồn tại: Keycloak chỉ nhập `realm-xaynha-dev.json` đúng một
+lần, lúc container sinh ra. Đã xác nhận bằng tay trên Keycloak đang chạy —
+chưa vá thì màn hình đăng nhập trả về **"Tham số không hợp lệ: redirect_uri"**.
+
+Script này còn bật `pkce.code.challenge.method=S256` ở **phía Keycloak**, tức
+là Keycloak từ chối mọi yêu cầu không kèm `code_challenge`. Trên web, PKCE là
+lớp phòng thêm; trên điện thoại nó là thứ **duy nhất** chống đỡ, vì
+`xaynha://` là một cái tên mà ứng dụng khác cũng đăng ký trùng được, nên
+authorization code có thể rơi vào tay app khác. Ép ở phía Keycloak thì không
+còn phụ thuộc vào việc app nhớ gửi. Bản web vốn đã gửi S256 nên không ảnh
+hưởng gì.
+
+### Điện thoại không hiểu `localhost`, và Keycloak đang chỉ nghe trên loopback
+
+`localhost` trên điện thoại là **chính cái điện thoại**. App tự đoán địa chỉ
+máy chủ từ `Constants.expoConfig.hostUri` — IP mà Metro vừa dùng để gửi gói
+JavaScript sang, nên chắc chắn điện thoại với tới được.
+
+Nhưng `docker-compose.yml` bind Keycloak ở `127.0.0.1:8080`, nên điện thoại
+thật **không** gọi được Keycloak dù cùng Wi‑Fi. Máy ảo Android thoát bằng
+`adb reverse tcp:8080 tcp:8080`; máy ảo iOS dùng chung mạng với Mac nên không
+vướng; **iPhone thật thì chưa có đường**.
+
+Sửa đúng là đổi binding sang `0.0.0.0:8080` **và** đổi `KC_HOSTNAME` sang địa
+chỉ LAN — hai thứ phải đi cùng nhau, vì `KC_HOSTNAME` quyết định `issuer` ghi
+trong token và mọi URL trong tài liệu discovery; đổi một cái thôi thì app bị
+đẩy ngược về `localhost` giữa luồng đăng nhập. Đợt này **không làm**, vì phải
+tạo lại container Keycloak, mà tạo lại là mất sạch tài khoản người dùng.
+
+### Ảnh biên lai: cầm lấy, nhưng không đọc
+
+`/api/mobile/bien-lai` ghi tệp vào `public/uploads/bien-lai/` rồi trả metadata
+kèm `trangThaiDoc: "chua-doc"`. Nó **cố ý không** đọc ra số tiền: phần đọc ảnh
+bằng AI đang được làm ở cây mã chính, và hai nơi cùng quyết định "biên lai này
+bao nhiêu tiền" thì tới lúc hai nơi trả lời khác nhau sẽ không ai biết tin bên
+nào.
+
+Tên tệp do điện thoại gửi lên không được dùng để đặt tên trên đĩa — nó là
+chuỗi người ngoài kiểm soát, và một cái tên kiểu `../../.env` ghi ra chỗ không
+ngờ tới. Tên thật chỉ giữ trong JSON trả về.
+
+Chưa đụng tới schema Prisma, dù bảng `Attachment` đã có: `Attachment.expenseId`
+không cho rỗng, mà ảnh chụp trước khi có khoản chi thì chưa có khoản chi nào
+để trỏ tới. Sửa schema lúc này là giẫm lên agent đang làm phần đọc ảnh. Hệ quả
+phải nhớ: **ảnh tải lên hiện không được dọn và không ai tham chiếu tới.**
