@@ -2,10 +2,15 @@
  * Gán dữ liệu cũ (chưa có `projectId`) vào một dự án.
  *
  * Vì sao cần script này: `prisma db push` thêm cột `projectId` với mặc định là
- * chuỗi rỗng và **không kêu một tiếng nào**. SQLite không kiểm lại khoá ngoại
- * trên dữ liệu đã có khi dựng lại bảng, nên mọi dòng cũ sống sót với
- * `projectId = ""` — tức là không thuộc dự án nào, và app lọc theo dự án sẽ
- * không thấy chúng nữa. Nhìn từ màn hình thì y như mất sạch dữ liệu.
+ * chuỗi rỗng và **không kêu một tiếng nào**. Hồi còn SQLite, nó dựng lại bảng
+ * mà không kiểm lại khoá ngoại trên dữ liệu đã có, nên mọi dòng cũ sống sót
+ * với `projectId = ""` — không thuộc dự án nào, và app lọc theo dự án không
+ * thấy chúng nữa. Nhìn từ màn hình thì y như mất sạch dữ liệu.
+ *
+ * Postgres chặt hơn: thêm khoá ngoại là nó soát lại dữ liệu đang có và từ chối
+ * thẳng. Nhưng chuỗi rỗng vẫn vào được bằng đường khác — dữ liệu nhập từ ngoài,
+ * một lần `db push` làm rơi ràng buộc. `npm run db:check-refs` tìm ra, script
+ * này dọn.
  *
  * Dùng:  npm run db:backfill            — khi database chỉ có đúng một dự án
  *        npm run db:backfill -- <id>    — chỉ rõ dự án nhận

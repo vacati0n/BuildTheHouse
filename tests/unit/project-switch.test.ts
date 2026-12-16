@@ -1,8 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { dungSchema, xoaSchema } from "../pg-schema";
 
 /**
  * Chuyển dự án, tạo dự án, mời người, gỡ người — và chốt quyền của từng việc.
@@ -47,7 +44,9 @@ vi.mock("next/navigation", () => ({
 
 type Prisma = typeof import("@prisma/client").PrismaClient.prototype;
 
-let dir = "";
+/** Schema riêng của file test này. Không file test nào khác được trùng tên. */
+const SCHEMA = "test_switch";
+
 let db: Prisma;
 let appDb: { $disconnect: () => Promise<void> } | undefined;
 
@@ -66,13 +65,7 @@ let taiKhoanB = "";
 let taiKhoanXem = "";
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qlxn-switch-"));
-  const url = `file:${join(dir, "switch.db").replace(/\\/g, "/")}`;
-  execFileSync(
-    process.execPath,
-    [join("node_modules", "prisma/build/index.js"), "db", "push", "--skip-generate"],
-    { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" },
-  );
+  const url = dungSchema(SCHEMA);
 
   // Đặt biến môi trường TRƯỚC khi nạp lib/db: client gắn vào url lúc import.
   process.env.DATABASE_URL = url;
@@ -101,11 +94,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db?.$disconnect();
   await appDb?.$disconnect();
-  try {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  } catch {
-    /* thư mục tạm, hệ điều hành sẽ lo */
-  }
+  await xoaSchema(SCHEMA);
 });
 
 beforeEach(() => {

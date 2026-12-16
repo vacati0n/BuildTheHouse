@@ -1452,3 +1452,192 @@ Token đăng nhập bằng một tài khoản, repo thuộc tài khoản khác: 
 `push: false`. Nên `gh api` không bật được Push protection và không đọc được
 `security_and_analysis` (trả rỗng, không phải "đã tắt"). Chủ dự án tự bật trên
 web. Git đẩy được là nhờ credential khác trong Windows Credential Manager.
+
+---
+
+## Chuyển từ SQLite sang PostgreSQL (2026-12-16)
+
+### Một database RIÊNG trong container đang chạy, không dựng container mới
+
+Container `xaynha-postgres` (PostgreSQL 18, cổng 5433) đã chạy sẵn cho backend
+.NET và Keycloak, trong đó có ba database không được đụng: `keycloak`,
+`xaynha_expenses`, `xaynha_planning`. App web thêm hai cái của riêng nó:
+
+- `xaynha_web` — dữ liệu thật, schema `public`
+- `xaynha_web_test` — nơi mọi bộ kiểm thử dựng schema tạm
+
+Hai database chứ không phải một, vì bộ test chạy `prisma db push --force-reset`
+— lệnh đó XOÁ SẠCH cái nó trỏ tới. Để schema test nằm chung database với dữ
+liệu thật là để một lỗi gõ nhầm cách sổ chi đúng một dấu cách. Tách ra thì
+nhầm thế nào cũng chỉ rơi vào `xaynha_web_test`.
+
+`tests/pg-schema.ts` còn chặn thêm một lớp: nếu `TEST_DATABASE_URL` trỏ đúng
+`host:cổng/database` của `DATABASE_URL` thì nó ném lỗi chứ không chạy.
+
+### Mỗi file test một SCHEMA, không phải một database
+
+Đây là phần lớn nhất của đợt này, lớn hơn chuyện đổi `provider` nhiều lần.
+
+Năm file tự dựng database (`project-context`, `project-isolation`,
+`project-switch`, `seed-db`, và `check-refs` mới) cộng ba database E2E cộng
+`scripts/perf.ts` — chín chỗ, tất cả đều dựa trên một tiền đề của SQLite: "một
+database mới là một file mới". Postgres không có khái niệm đó. Vitest chạy các
+file test SONG SONG, nên chín chỗ ấy mà cùng trỏ một database là chúng
+`--force-reset` lên nhau giữa chừng.
+
+Ba hướng khả dĩ: schema riêng, database riêng, hay bắt chạy tuần tự. Chọn
+schema riêng.
+
+- **Tuần tự** là hướng tệ nhất: nó đổi một vấn đề cô lập lấy một vấn đề tốc độ,
+  và tốc độ thì mất vĩnh viễn, còn cô lập thì vẫn phải nghĩ lại từ đầu nếu sau
+  này ai đó bật song song lên.
+- **Database riêng** chạy được, nhưng `CREATE DATABASE` đắt hơn `CREATE SCHEMA`
+  và để lại rác ở cấp cao hơn khi một lần chạy bị ngắt giữa chừng.
+- **Schema riêng** giữ nguyên chạy song song. Đã đo tận mắt trước khi tin: dựng
+  schema `canary` có dữ liệu, rồi `prisma db push --force-reset` với
+  `?schema=t_probe` — `t_probe` được dựng lại, `canary` không suy suyển một
+  dòng. Prisma chỉ xoá đúng schema ghi trong URL.
+
+Đo thật, không đoán: 376 bài cũ chạy **19,8 giây** trên SQLite, **10–12 giây**
+trên Postgres. Bộ đầy đủ 381 bài (thêm 5 bài gieo lỗi, mỗi bài đẻ hai tiến
+trình `tsx`) là 22–24 giây. Chạy ba lần liên tiếp, cả ba xanh.
+
+Tên schema đặt CỐ ĐỊNH theo từng file (`test_ctx`, `test_iso`, …) chứ không
+sinh ngẫu nhiên. Đổi lại: không chạy được hai `vitest run` cùng lúc trên cùng
+một máy. Chấp nhận — đổi lấy việc dọn dẹp đơn giản và không bao giờ để lại một
+đống schema rác tên lạ khi một lần chạy bị Ctrl-C.
+
+### `PRAGMA foreign_key_check` không có bên Postgres — và câu hỏi cũng đã khác
+
+Dễ nhất là xoá câu đó rồi bảo "Postgres kiểm khoá ngoại lúc ghi nên không cần".
+Nửa đầu đúng, nửa sau sai: Postgres chỉ kiểm nếu ràng buộc CÓ MẶT. Mà cái
+`db push` làm im lặng trên Postgres không phải là bỏ qua dữ liệu cũ — nó dựng
+lại bảng, báo "in sync", và không ai đếm lại xem 19 khoá ngoại ghép có còn đủ
+19 không. Thiếu một cái thì cửa mở toang mà màn hình vẫn xanh.
+
+Nên `scripts/check-refs.ts` nay hỏi BỐN câu thay vì ba:
+
+1. 19 khoá ngoại ghép `(projectId, <fk>)` + 15 khoá `projectId → Project` có
+   đủ, trỏ đúng `(projectId, id)`, và `convalidated` chưa? (`NOT VALID` nghĩa
+   là dữ liệu cũ chưa bao giờ bị soát.) Đọc từ `pg_constraint`, lọc theo
+   `current_schema()` để soát được đúng schema đang trỏ tới.
+2. Có dòng con nào trỏ vào khoảng không? Hỏi bằng `LEFT JOIN` chứ KHÔNG hỏi
+   database — vì nếu câu 1 đỏ thì database chẳng có ràng buộc nào để trả lời.
+3. Còn dòng nào `projectId = ""`?
+4. Còn dòng nào trỏ chéo sang dự án khác?
+
+### Script soát phải đỏ được — và giờ nó tự chứng minh mỗi lần chạy
+
+Nguyên tắc cũ: một script soát không bao giờ đỏ được là một script vô dụng.
+Thời SQLite nó được kiểm bằng tay một lần rồi thôi.
+
+Lần này làm thành bài kiểm thường trực: `tests/unit/check-refs.test.ts` gỡ tạm
+một khoá ngoại ra (lấy định nghĩa bằng `pg_get_constraintdef` rồi lắp lại y
+nguyên), nhét dòng hỏng vào, chạy `scripts/check-refs.ts` bằng tiến trình
+riêng, và đòi mã thoát khác 0. Bốn loại lỗi:
+
+- thiếu một khoá ngoại ghép, dù không dòng nào sai
+- dòng trỏ chéo sang dự án khác
+- dòng trỏ vào khoảng không
+- dòng còn `projectId = ""`
+
+Cộng một bài thứ năm: database sạch thì phải xanh và trả 0. Không có bài đó
+thì bốn bài kia vẫn xanh kể cả khi script hỏng theo kiểu "đỏ với mọi thứ".
+
+Trên Postgres, gieo lỗi BẮT BUỘC phải gỡ ràng buộc trước. Đó không phải là
+lách luật — đó đúng là kịch bản thật đang đề phòng: một `db push` làm rơi mất
+ràng buộc, rồi dữ liệu sai đi vào bằng cửa đang mở.
+
+### Chuyển 583 dòng: `node:sqlite` + DMMF, `INSERT` thô, một giao dịch
+
+`scripts/sqlite-sang-postgres.ts`. Ba chỗ cố ý đi vòng:
+
+- **Không dựng client Prisma thứ hai cho SQLite.** Một file schema chỉ khai
+  được một `provider`, nên đọc bên SQLite phải có client riêng — trừ khi đọc
+  thẳng bằng `node:sqlite` (Node 22+). Kiểu cột thì lấy từ
+  `Prisma.dmmf.datamodel`, nên không phải chép tay bảng ánh xạ kiểu của 18
+  model và không phải nhớ cập nhật nó.
+- **`setReadBigInts(true)`.** Mặc định `node:sqlite` trả số nguyên về `number`.
+  2,5 tỉ nằm thừa trong vùng an toàn của `number`, nhưng "thừa chỗ" không phải
+  là "chắc chắn", và đây là tiền. Bật cờ đó thì mọi số nguyên ra khỏi SQLite
+  đều là `bigint`, không đi qua float một bước nào.
+- **`INSERT` thô có tham số, không `createMany`.** Prisma TỰ ĐẶT `@updatedAt`
+  mỗi lần `create`. Đi qua `createMany` là cả 583 dòng mang dấu thời gian của
+  hôm chuyển — mất sạch ngày tháng thật, mà không có lời cảnh báo nào.
+
+Toàn bộ nằm trong một `$transaction`: lệch một dòng là dừng, và bên đích không
+còn lại thứ gì dở dang để phải đoán.
+
+Script đếm TỪNG BẢNG trước, chuyển, đếm lại TỪNG BẢNG, so; rồi tính tổng đã chi
+ở CẢ HAI bên và so với nhau; rồi tự gọi `db:check-refs`. Chạy lần hai mà bên
+đích đã có dòng thì nó từ chối, phải thêm `--lam-lai` mới xoá và làm lại.
+
+Đã chạy thật trên bản sao của `prisma/dev.db`: 18 bảng khớp từng dòng, tổng
+583; `2.243.690.810 ₫` qua 130 khoản PAID; 134 khoản chi; 307 từ khoá; ngân
+sách `2.500.000.000`. Và so thêm từng trường của cả 134 khoản chi giữa hai bên
+— `amount`, `date`, `createdAt`, `updatedAt`, `deletedAt`, `isEstimate`,
+`status` — lệch 0. `createdAt = 1797391858985` bên SQLite ra
+`2026-12-16T03:30:58.985Z` bên Postgres, đúng tới mili-giây.
+
+### Vẫn giữ `String` cho các trường kiểu enum, dù Postgres có enum thật
+
+Thời SQLite đó là bắt buộc. Giờ thì không còn bắt buộc, nhưng vẫn giữ: đổi sang
+enum thật là đổi kiểu trên 9 cột đang có dữ liệu thật, trong khi ràng buộc đã
+nằm sẵn ở Zod và union type của TypeScript ở tầng action. Đợt này rủi ro lớn
+nhất là dữ liệu, không phải là chặt chẽ thêm một tầng nữa.
+
+### `onDelete: NoAction` vẫn đúng trên Postgres — đã thử lại
+
+Chú thích trong `schema.prisma` chọn `NoAction` thay `Restrict` vì SQLite kiểm
+`NO ACTION` ở cuối câu lệnh. Postgres cũng vậy, nhưng lý lẽ "cũng vậy" không
+phải là bằng chứng. Đã thử thật sau khi chuyển: xoá một `Project` có 134 khoản
+chi, 76 hạng mục, 307 từ khoá — xoá dây chuyền đi qua trọn vẹn, không vướng
+ràng buộc nào, không còn dòng nào sót lại.
+
+### `SELECT … FROM Expense` không có nháy kép là một lỗi chỉ Postgres mới thấy
+
+`tests/unit/project-isolation.test.ts` có một bài dùng `$queryRaw` thô để
+chứng minh `$queryRaw` KHÔNG đi qua lớp bọc dự án. Câu đó viết
+`FROM Expense` không nháy. SQLite không phân biệt hoa thường nên nó chạy;
+Postgres hạ tên không nháy thành chữ thường và báo không có bảng `expense`.
+Đổi thành `FROM "Expense"`.
+
+Đây là loại lỗi mà `tsc` không thấy, `prisma validate` không thấy, và chỉ có
+chạy thật mới thấy. Trong cây mã này chỉ có đúng một chỗ như vậy — đã soát
+toàn bộ `$queryRaw`/`$executeRaw`.
+
+### Docker thành điều kiện bắt buộc để dev — khác hẳn trải nghiệm cũ
+
+Thời SQLite, clone về là chạy được: file `dev.db` luôn có đó. Bây giờ Docker
+tắt thì `npm run dev`, `npm test`, `npm run e2e` đều chết với
+`Can't reach database server at 127.0.0.1:5433`. Đã viết thẳng điều này lên
+đầu `README.md` kèm lệnh bật lại và cảnh báo đừng bao giờ `docker compose down -v`
+(volume đó giữ toàn bộ người dùng Keycloak).
+
+Đó là cái giá của đợt này. Đổi lại: một database thật dùng chung được với
+backend .NET, khoá ngoại được kiểm ngay lúc ghi thay vì cuối câu lệnh, và
+`information_schema`/`pg_constraint` cho soát lại được chính cái schema vừa
+push — thứ SQLite không có.
+
+`npm run perf` đã đo lại trên Postgres: 5.000 khoản chi, nhanh nhất 308 ms,
+chậm nhất 408 ms, ngưỡng 1.000 ms. Đi qua socket vẫn thừa chỗ.
+
+### Còn hở chỗ nào
+
+- **Chưa chạy `npm run db:chuyen` trên `prisma/dev.db` THẬT.** Mọi con số ở
+  trên đo trên một BẢN SAO của nó, trong một schema vứt đi. Cây chính vẫn
+  nguyên vẹn, chưa ai đụng.
+- **`node:sqlite` còn là tính năng thử nghiệm của Node.** Nó in một dòng
+  `ExperimentalWarning` mỗi lần chạy. Chấp nhận được vì script chuyển dữ liệu
+  chạy đúng một lần rồi thôi, nhưng nếu Node đổi API thì script này hỏng.
+- **Không chạy được hai `vitest run` cùng lúc.** Tên schema cố định theo file
+  test. Trên máy một người thì không thành vấn đề; CI chạy nhiều nhánh song
+  song trên cùng một Postgres thì phải đặt `TEST_DATABASE_URL` khác nhau cho
+  mỗi nhánh.
+- **E2E Keycloak chưa chạy.** 42/53 bài E2E xanh trên Postgres (`next build`
+  thật, ba máy chủ, ba schema). 11 bài Keycloak tự bỏ qua vì worktree không có
+  `backend/infra/.env` — phải chạy lại ở cây chính.
+- **Chưa có migration thật.** Vẫn `db push` như cũ, không `prisma migrate`.
+  Postgres thì `prisma migrate` dùng được đàng hoàng (SQLite trước đây mới là
+  chỗ nó hay dựng lại cả bảng) — nhưng đổi sang nó là một đợt riêng, và đợt này
+  đã đủ dài.

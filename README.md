@@ -5,28 +5,68 @@
 
 ## Yêu cầu
 
-- Node.js 20 trở lên
+- Node.js 22 trở lên (script chuyển dữ liệu dùng `node:sqlite`)
 - npm 10 trở lên
+- **Docker** — đang chạy
 
-Không cần cài đặt cơ sở dữ liệu riêng: dự án dùng SQLite, lưu trong một file.
+### Docker là bắt buộc, kể từ đợt chuyển sang Postgres
+
+Đây là thay đổi lớn nhất với người mới vào dự án, nên nói thẳng ở đây.
+
+Trước đây database là SQLite: một file `prisma/dev.db`. File thì luôn có đó —
+clone về, `npm install`, `npm run dev`, xong. Không có gì phải bật.
+
+Bây giờ database là Postgres, chạy trong container `xaynha-postgres`
+(`backend/infra/docker-compose.yml`, cổng 5433). Docker tắt thì **không chạy
+được gì cả**: không `npm run dev`, không `npm test`, không `npm run e2e`. Lỗi
+hiện ra là `Can't reach database server at 127.0.0.1:5433`.
+
+Bật lại:
+
+```bash
+cd backend/infra && docker compose up -d
+```
+
+Container đó cũng là nơi Keycloak và hai database của backend .NET sống. **Đừng
+bao giờ chạy `docker compose down -v` ở đó** — cờ `-v` xoá volume, và volume đó
+giữ toàn bộ người dùng Keycloak. `docker compose down` (không `-v`) thì không sao.
 
 ## Chạy lần đầu
 
 ```bash
+cd backend/infra && docker compose up -d     # bật Postgres
+cd ../..
 npm install
-cp .env.example .env     # rồi sửa OWNER_PASSWORD và AUTH_SECRET
-npm run db:push          # tạo bảng
+cp .env.example .env     # rồi điền DATABASE_URL, OWNER_PASSWORD, AUTH_SECRET
+npm run db:push          # tạo bảng (tự tạo luôn database nếu chưa có)
 npm run db:seed          # nạp dữ liệu thật từ seed-data.json
 npm run dev
 ```
 
+Tài khoản và mật khẩu Postgres nằm trong `backend/infra/.env`
+(`POSTGRES_USER`, `POSTGRES_PASSWORD`) — sinh ngẫu nhiên mỗi máy, không commit.
+Chép vào `DATABASE_URL` theo mẫu trong `.env.example`.
+
 Mở http://localhost:3000 và đăng nhập bằng mật khẩu đặt ở `OWNER_PASSWORD`.
+
+### Đang có `prisma/dev.db` của đợt SQLite?
+
+```bash
+npm run db:push          # dựng bảng bên Postgres
+npm run db:chuyen        # chuyển dữ liệu từ prisma/dev.db sang
+```
+
+Script đếm từng bảng trước và sau, so từng dòng, đối chiếu tổng tiền, rồi tự
+chạy `npm run db:check-refs`. Lệch một dòng là nó dừng và không để lại gì dở
+dang. Chạy lại lần nữa thì nó từ chối (để khỏi nhập đôi) trừ khi thêm
+`-- --lam-lai`. Xem `scripts/sqlite-sang-postgres.ts`.
 
 ## Biến môi trường
 
 | Biến | Ý nghĩa |
 | --- | --- |
-| `DATABASE_URL` | Đường dẫn file SQLite, mặc định `file:./dev.db` |
+| `DATABASE_URL` | Chuỗi kết nối Postgres, vd. `postgresql://…@127.0.0.1:5433/xaynha_web?schema=public` |
+| `TEST_DATABASE_URL` | Database riêng cho kiểm thử. Để trống thì tự suy ra `<tên database>_test` |
 | `OWNER_PASSWORD` | Mật khẩu của chủ nhà (quyền sửa) |
 | `AUTH_SECRET` | Chuỗi ngẫu nhiên để ký cookie phiên đăng nhập |
 | `APP_URL` | Địa chỉ app, để dựng redirect_uri. Mặc định `http://localhost:3000` |
@@ -50,7 +90,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `npm test` | Chạy unit test (Vitest) |
 | `npm run e2e` | Chạy kiểm thử đầu-cuối (Playwright): 7 kịch bản mục 9, tiếp cận AA, trạng thái rỗng, luồng Keycloak |
 | `npm run perf` | Đo tốc độ với 5.000 khoản chi (ngưỡng 1 giây) |
-| `npm run db:push` | Đồng bộ schema Prisma vào SQLite |
+| `npm run db:push` | Đồng bộ schema Prisma vào Postgres |
+| `npm run db:chuyen` | Chuyển dữ liệu từ file SQLite cũ sang Postgres |
+| `npm run db:check-refs` | Soát ranh giới dự án: ràng buộc có đủ, có dòng nào trỏ sai |
 | `npm run db:seed` | Nạp dữ liệu từ `seed-data.json` |
 | `npm run db:reset` | Xoá sạch rồi nạp lại dữ liệu |
 | `npm run backup` | Xuất toàn bộ dữ liệu ra file JSON trong `backups/` (giữ 30 bản gần nhất) |
@@ -71,7 +113,8 @@ lib/receipt/         Đọc ảnh biên lai chuyển khoản (không dính UI)
 lib/excel/           Xuất và đọc file Excel 4 tab
 prisma/              Schema và script nạp dữ liệu
 public/              Manifest PWA, icon, service worker, trang offline
-scripts/             Script dòng lệnh (sao lưu)
+scripts/             Script dòng lệnh (sao lưu, soát ranh giới, chuyển dữ liệu)
+tests/pg-schema.ts   Mỗi bộ test một schema Postgres riêng
 tests/unit/          Unit test cho lib/finance và lib/parse
 ```
 
@@ -81,15 +124,31 @@ tự cộng trừ. Muốn đổi cách tính thì sửa ở `lib/finance/` và s
 ## Kiểm thử
 
 ```
-npm test        # 188 unit test — quy tắc tính tiền, PKCE, làm mới token
+npm test        # 381 unit test — quy tắc tính tiền, PKCE, làm mới token
 npm run e2e     # 53 kiểm thử đầu-cuối trên trình duyệt thật
 npm run perf    # đo tốc độ với 5.000 khoản chi
 ```
 
-`npm test` tự dựng SQLite tạm rồi nạp seed, không đụng `dev.db`.
+`npm test` và `npm run e2e` **không bao giờ** chạy trong database của
+`npm run dev`. Chúng dùng `TEST_DATABASE_URL` (mặc định `xaynha_web_test`), và
+nếu ai đó trỏ nó về đúng database thật thì bộ test dừng ngay chứ không chạy —
+`prisma db push --force-reset` xoá sạch cái nó trỏ tới.
 
-`npm run e2e` tự `next build` rồi chạy **ba** máy chủ, mỗi máy một database
-riêng, không máy nào đụng `dev.db`:
+Trong database kiểm thử, **mỗi bộ test một schema riêng**:
+
+| Schema | Của ai |
+|---|---|
+| `test_ctx`, `test_iso`, `test_switch`, `test_seed`, `test_refs` | năm file unit test tự dựng database |
+| `e2e`, `e2e_empty`, `e2e_kc` | ba máy chủ E2E |
+| `perf` | `npm run perf` |
+
+Thời SQLite, "một database mới" là một file mới. Postgres không có khái niệm
+đó, mà Vitest lại chạy các file test song song — hai file cùng trỏ một chỗ là
+chúng `--force-reset` lên nhau giữa chừng. Tách schema giữ nguyên được chạy
+song song. Chi tiết trong `tests/pg-schema.ts`.
+
+`npm run e2e` tự `next build` rồi chạy **ba** máy chủ, mỗi máy một schema
+riêng:
 
 | Cổng | Dữ liệu | Kiểm cái gì |
 |---|---|---|

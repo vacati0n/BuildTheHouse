@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { urlCuaSchema } from "../pg-schema";
 
 /**
  * Mọi thứ cần để chạy kiểm thử luồng Keycloak.
@@ -14,8 +15,8 @@ import { join } from "node:path";
 
 export const KC_PORT = 3102;
 export const KC_BASE = `http://localhost:${KC_PORT}`;
-export const KC_DB_PATH = join(process.cwd(), "prisma", "e2e-kc.db");
-export const KC_DB_URL = `file:${KC_DB_PATH.replace(/\\/g, "/")}`;
+export const KC_SCHEMA = "e2e_kc";
+export const KC_DB_URL = urlCuaSchema(KC_SCHEMA);
 export const READY_FILE = join(process.cwd(), "tests", "e2e", ".keycloak-ready.json");
 
 export interface KeycloakReady {

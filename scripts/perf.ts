@@ -5,11 +5,8 @@
  * máy chủ phải làm mỗi lần mở trang: đọc toàn bộ snapshot, dựng index, tính mọi
  * chỉ số của Tổng quan, Hạng mục, Hợp đồng, Công nợ và Kế hoạch mua.
  */
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { dungSchema, xoaSchema } from "../tests/pg-schema";
 import { fetchSnapshot } from "../lib/snapshot-map";
 import { buildIndex } from "../lib/finance/index-snapshot";
 import { computeSummary } from "../lib/finance/summary";
@@ -18,22 +15,15 @@ import { allContractStats } from "../lib/finance/contracts";
 import { planTotals } from "../lib/finance/plan";
 import { vendorDebts } from "../lib/finance/debts";
 
+/** Schema riêng, trong database kiểm thử — không đụng dữ liệu của `npm run dev`. */
+const SCHEMA = "perf";
+
 const TARGET = 5_000;
 const BUDGET_MS = 1_000;
 
 async function main(): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "qlxn-perf-"));
-  const url = `file:${join(dir, "perf.db").replace(/\\/g, "/")}`;
-  const env = { ...process.env, DATABASE_URL: url };
-  const run = (script: string, args: string[]) =>
-    execFileSync(process.execPath, [join("node_modules", script), ...args], {
-      env,
-      stdio: "ignore",
-    });
-
-  console.log("Dựng database tạm và nạp seed…");
-  run("prisma/build/index.js", ["db", "push", "--skip-generate"]);
-  run("tsx/dist/cli.mjs", ["prisma/seed.ts"]);
+  console.log("Dựng schema tạm và nạp seed…");
+  const url = dungSchema(SCHEMA, "prisma/seed.ts");
 
   const prisma = new PrismaClient({ datasources: { db: { url } } });
   try {
@@ -99,7 +89,7 @@ async function main(): Promise<void> {
     }
   } finally {
     await prisma.$disconnect();
-    rmSync(dir, { recursive: true, force: true });
+    await xoaSchema(SCHEMA);
   }
 }
 

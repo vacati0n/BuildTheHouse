@@ -1,9 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { dungSchema, xoaSchema } from "../pg-schema";
 import { backupToJson, exportBackup, restoreBackup } from "@/lib/backup-core";
 import {
   currentProjectId,
@@ -18,14 +15,18 @@ import {
 /**
  * Bộ kiểm chứng cô lập: gia chủ A không được chạm tới bất cứ thứ gì của gia chủ B.
  *
- * Chạy trên SQLite thật, không giả lập: dựng một database tạm, nạp hai dự án
+ * Chạy trên Postgres thật, không giả lập: dựng một schema riêng, nạp hai dự án
  * với dữ liệu đầy đủ của cả hai, rồi hỏi từng câu một.
  *
  * Bài quan trọng nhất là bài cuối: gọi Prisma mà QUÊN ngữ cảnh dự án thì phải
  * NÉM LỖI, không được trả dữ liệu của ai cả.
  */
 
-let dir = "";
+/** Schema riêng của file test này. Không file test nào khác được trùng tên. */
+const SCHEMA = "test_iso";
+
+/** Client dùng chung của lib/db — một bài dưới có nạp, nên phải ngắt luôn. */
+let appDb: { $disconnect: () => Promise<void> } | undefined;
 let root: PrismaClient;
 /** Client của gia chủ A và gia chủ B — đã chốt sẵn vào dự án của mình. */
 let A: PrismaClient;
@@ -186,13 +187,9 @@ const ROW_ID: Record<string, keyof Built> = {
 };
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qlxn-iso-"));
-  const url = `file:${join(dir, "iso.db").replace(/\\/g, "/")}`;
-  execFileSync(
-    process.execPath,
-    [join("node_modules", "prisma/build/index.js"), "db", "push", "--skip-generate"],
-    { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" },
-  );
+  const url = dungSchema(SCHEMA);
+  // Đặt TRƯỚC khi nạp lib/db ở bài dưới: client gắn vào url lúc import.
+  process.env.DATABASE_URL = url;
 
   root = new PrismaClient({ datasources: { db: { url } } });
   ambient = scopeToProject(root, currentProjectId);
@@ -208,7 +205,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await root?.$disconnect();
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  await appDb?.$disconnect();
+  await xoaSchema(SCHEMA);
 });
 
 describe("Dựng được hai dự án song song", () => {
@@ -421,8 +419,8 @@ describe("QUÊN ngữ cảnh dự án thì hỏng to, không hỏng im", () => {
   });
 
   it("`prisma` xuất từ lib/db.ts cũng ném — không chỉ client dựng trong bài kiểm", async () => {
-    process.env.DATABASE_URL ??= "file:./dev.db";
-    const { prisma } = await import("@/lib/db");
+    const { prisma, unscopedPrisma } = await import("@/lib/db");
+    appDb = unscopedPrisma;
     await expect(prisma.expense.findMany()).rejects.toThrow(MissingProjectContextError);
   });
 
@@ -485,7 +483,7 @@ describe("Lỗ hổng đã biết — ghi lại bằng bài kiểm, để đợt
   });
 
   it("$queryRaw KHÔNG đi qua lớp bọc — thấy sạch cả hai dự án", async () => {
-    const rows = await A.$queryRaw<{ n: bigint | number }[]>`SELECT COUNT(*) AS n FROM Expense`;
+    const rows = await A.$queryRaw<{ n: bigint | number }[]>`SELECT COUNT(*) AS n FROM "Expense"`;
     expect(Number(rows[0]!.n)).toBe(2);
   });
 
@@ -649,7 +647,8 @@ describe("Xoá dòng cha sau khi khoá ngoại thành ghép", () => {
 
   it("xoá cả dự án vẫn xoá dây chuyền được — NoAction kiểm ở cuối câu lệnh", async () => {
     // Nếu 9 quan hệ kia dùng `Restrict` thay vì `NoAction` thì chính cú xoá này
-    // sẽ bị chặn nhầm, tuỳ thứ tự bảng. Đã thử trên SQLite thật, cả hai chiều.
+    // sẽ bị chặn nhầm, tuỳ thứ tự bảng. Đã thử trên SQLite thật, cả hai chiều;
+    // bài này giờ chạy trên Postgres và vẫn đi qua.
     await expect(root.project.delete({ where: { id: duAnC } })).resolves.toBeTruthy();
     expect(await root.expense.count({ where: { projectId: duAnC } })).toBe(0);
     expect(await root.item.count({ where: { projectId: duAnC } })).toBe(0);

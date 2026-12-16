@@ -16,6 +16,7 @@
     "db:reset": "prisma db push --force-reset && npm run db:seed",
     "db:backfill": "tsx scripts/backfill-project-id.ts",
     "db:check-refs": "tsx scripts/check-refs.ts",
+    "db:chuyen": "tsx scripts/sqlite-sang-postgres.ts",
     "backup": "tsx scripts/backup.ts",
     "perf": "tsx scripts/perf.ts"
   },
