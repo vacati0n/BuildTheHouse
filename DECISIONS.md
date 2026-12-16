@@ -1077,6 +1077,27 @@ trong `tests/unit/project-isolation.test.ts`:
 6. **`unscopedPrisma`** vẫn thấy mọi dự án. Nó tồn tại cho seed và sao lưu.
    Import nó trong `app/` là tự mở cửa.
 
+### `db push` trên database cũ không kêu một tiếng — và đó là chỗ nguy
+
+Đã thử thật: dựng một database theo schema cũ, bỏ vào đó một dự án và một nhà
+cung cấp, rồi `npx prisma db push --skip-generate` sang schema mới.
+
+Nó báo "in sync", không cảnh báo gì. Dòng nhà cung cấp cũ sống sót với
+`projectId = ""` — **khoá ngoại không chặn được**, vì SQLite không kiểm lại
+khoá ngoại trên dữ liệu đã có khi dựng lại bảng. Lưới an toàn ở tầng database
+chỉ bắt dòng MỚI, không bắt dòng CŨ.
+
+Hậu quả nhìn từ màn hình: app lọc theo dự án nên không thấy dòng nào nữa, y như
+mất sạch dữ liệu. Mà dữ liệu vẫn nằm nguyên đó.
+
+Vì vậy có `npm run db:backfill` (`scripts/backfill-project-id.ts`): gán mọi dòng
+`projectId = ""` vào một dự án. Chạy lại nhiều lần không sao. Nếu database có
+hơn một dự án thì nó **dừng và bắt chỉ rõ id** — đoán bừa ở đó là trộn sổ của
+hai gia chủ vào làm một.
+
+Đường đi cho máy đang có dữ liệu: `db push` → `db:backfill`. Đường đi cho máy
+sạch: `db:reset` (seed tự tạo dự án và gán hết vào đó).
+
 ### Giá phải trả ngay: app không chạy cho tới khi đợt sau nối ngữ cảnh
 
 Chưa có chỗ nào gọi `withProject`, nên mọi trang đều ném "thiếu ngữ cảnh dự án"
