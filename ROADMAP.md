@@ -44,16 +44,42 @@ loại lỗi không có đường chống chế.
 thứ khác: không tách được dữ liệu thì không bán được, dù có app điện thoại đẹp
 tới đâu.
 
-Chưa làm. Phải quyết trước: tách bằng cột `tenantId` trên mọi bảng, hay mỗi
-khách một database.
+**ĐÃ XONG (2026-12-16).** Chọn cột `projectId` trên mọi bảng, không phải mỗi
+khách một database. Làm trong bốn đợt:
+
+1. Nền: `projectId`, `Account`, `Membership`, lớp bọc Prisma client extension
+   tự thêm `where: { projectId }` và đóng dấu `data.projectId`. Ngữ cảnh mang
+   bằng `AsyncLocalStorage`.
+2. Nối ngữ cảnh vào rìa ngoài: `ownerAction()` bọc 31 Server Action, nên không
+   viết được action mới mà quên lọc — quên là action đó không chạy nổi một lần.
+3. Khoá ngoại ghép `(projectId, id)` trên 19 quan hệ: database tự từ chối mọi
+   dòng trỏ chéo dự án. Thử bằng SQL thô, đi vòng cả Prisma lẫn lớp bọc, vẫn bị
+   chặn.
+4. Giao diện: chọn dự án, tạo dự án, mời bằng link dùng một lần, gỡ thành viên.
+
+77 bài kiểm riêng cho ranh giới dự án (43 bài cô lập + 34 bài chuyển/mời), cộng
+`npm run db:check-refs` soát ba câu sau mỗi lần nâng cấp schema.
+
+Còn hở, ghi trong DECISIONS.md: `$queryRaw` vẫn thấy cả hai nhà (khoá ngoại chỉ
+chặn GHI sai, không lọc ĐỌC); `Account` và `Membership` cố ý ngoài ranh giới.
 
 ### 2. Danh tính và đăng nhập
 
 Đang dùng Keycloak tự dựng. Một agent đang nghiên cứu Entra External ID, gồm cả
 chuyện cất khoá bí mật ở Azure Key Vault.
 
-Quyết định này **chặn việc 1**: tách dữ liệu theo khách hàng thì phải biết
-"khách hàng" là khái niệm của hệ danh tính nào trước đã.
+**KHÔNG còn chặn việc 1.** Nghiên cứu Entra đã xong (`DECISIONS-ENTRA.md`,
+commit `3ffe9d2`), và kết luận quan trọng nhất của nó là: vai trò phải nằm
+trong database của app, không nằm ở nhà cung cấp danh tính. App role của Entra
+gán cho cặp (người dùng, ứng dụng), không có chỗ nhét "của dự án nào", và giới
+hạn 700 định nghĩa quyền mỗi app registration nghĩa là 350 gia chủ là hết chỗ.
+Keycloak y hệt.
+
+Nên việc 1 làm được mà không cần quyết xong việc 2 — và đã làm xong thật.
+
+Khuyến nghị: **ở lại Keycloak** cho tới khi có gia chủ thứ hai thật sự trả
+tiền. Bản mẫu đăng nhập Entra nằm sẵn ở nhánh `worktree-agent-aeca9b4d5495131fb`,
+chạy cổng riêng 3200, không đụng một dòng nào của Keycloak.
 
 ### 3. Thu tiền
 
