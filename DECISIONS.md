@@ -1257,3 +1257,140 @@ máy chủ, không phải nút bấm của người dùng.
 Chi tiết ở phần báo cáo của đợt; điều đáng ghi lại ở đây là **bài kiểm không
 chứng minh được chuyện này**: 325 bài đơn vị vẫn xanh suốt cả đợt trước, trong
 khi app không mở nổi một trang nào.
+
+## Khoá ngoại ghép `(projectId, id)` — ranh giới xuống tới database
+
+Hai đợt trước đều kết lại bằng cùng một câu: lớp bọc `lib/project-scope.ts`
+lách được. Ai cũng `import { unscopedPrisma }` được, và `include` lồng nhau thì
+lớp bọc không với tới. Chừng nào một `Expense` của nhà A còn **trỏ được** sang
+`Item` của nhà B thì ranh giới vẫn nằm trong kỷ luật của người viết mã.
+
+Đợt này 19 quan hệ nội bộ đổi sang trỏ bằng **cặp** cột `(projectId, <fk>)`, và
+8 model đích mang thêm `@@unique([projectId, id])` để làm đích trỏ. Từ đây,
+trỏ chéo dự án không phải là "bị chặn" — nó **không tồn tại được**.
+
+### 19, không phải 20
+
+Đếm lại thì schema có 34 `@relation`: 14 về `Project` (13 bảng sổ + `Membership`),
+1 là `Membership.account → Account`, còn **19** là quan hệ nội bộ. `Membership.account`
+cố ý KHÔNG ghép: `Account` là toàn cục, một người ở được nhiều dự án — ghép vào
+là tự khoá mình.
+
+### `SetNull` không còn dùng được, và đó không phải lựa chọn
+
+9 quan hệ tuỳ chọn trước đây dùng `onDelete: SetNull`. Khoá ngoại ghép set null
+**cả cặp cột**, kể cả `projectId` vốn bắt buộc. Prisma không cho qua:
+
+> The `onDelete` referential action of a relation must not be set to `SetNull`
+> when a referenced field is required.
+
+Đây là chỗ đáng mừng chứ không phải chỗ vướng. Nếu Prisma cho qua thì xoá một
+`Item` sẽ làm hàng loạt `Expense` mất `projectId` — mồ côi đúng kiểu `db push`
+để lại ở đợt đầu, và lần này là do chính ràng buộc ta vừa thêm gây ra.
+
+### `NoAction`, không phải `Restrict` — đã thử trên SQLite thật
+
+Còn lại hai đường: `Restrict` hoặc `NoAction`. Hai cái nhìn thì giống nhau —
+đều từ chối xoá dòng cha khi dòng con còn trỏ tới. Khác nhau ở **thời điểm
+kiểm**: SQLite kiểm `RESTRICT` ngay lập tức, kiểm `NO ACTION` ở **cuối câu
+lệnh**.
+
+Khác biệt đó quyết định một chuyện rất thật: xoá một `Project` là xoá dây
+chuyền. Cùng một câu lệnh đó vừa xoá `Vendor` vừa xoá `Expense` trỏ vào nó.
+Với `RESTRICT`, nếu SQLite đụng `Vendor` trước thì nó chặn — chặn nhầm chính cú
+xoá dây chuyền hợp lệ. Với `NO ACTION`, tới cuối câu lệnh cả hai đều đã biến
+mất nên không còn gì để vi phạm.
+
+Không đoán chuyện này. Dựng hai database trong bộ nhớ chỉ khác nhau thứ tự
+`CREATE TABLE`:
+
+| thứ tự bảng | `RESTRICT` | `NO ACTION` |
+| --- | --- | --- |
+| `Vendor` trước `Expense` | xoá `Project` chạy được | chạy được |
+| `Expense` trước `Vendor` | **bị chặn** | chạy được |
+
+`RESTRICT` đúng hay sai tuỳ thứ tự bảng — tức là tuỳ một thứ không ai kiểm soát.
+Chọn `NoAction`.
+
+### Hành vi người dùng đổi ở đâu — ít hơn tưởng
+
+Câu hỏi đặt ra là "xoá một `Item` đang được 20 khoản chi tham chiếu thì sao".
+Trả lời: **20 khoản chi bị xoá theo, y như trước đợt này**. `Expense.item` vốn
+đã là `Cascade` chứ không phải `SetNull` — đợt này chỉ ghép thêm `projectId`
+vào, không đổi hành vi.
+
+Và `grep` cả `lib/actions/` lẫn `components/`: **không có đường nào trên giao
+diện xoá hạng mục**. Chỉ có `setItemArchived` (lưu trữ). Xoá cứng trong toàn bộ
+app đúng ba chỗ: `deletePlanLine`, xoá mềm khoản chi (`deletedAt`), và
+`restoreBackup`.
+
+Nên chỗ hành vi thật sự đổi chỉ còn một: **xoá một hạng mục mà còn hợp đồng /
+mốc / phát sinh / dòng kế hoạch trỏ tới thì nay bị từ chối**, trước đây thì gỡ
+liên kết rồi xoá. Vì không có nút nào gọi tới nó, người dùng hôm nay không
+thấy gì khác. Nhưng ai thêm nút đó sau này phải tự gỡ liên kết trước — ghi lại
+ở đây để không ai phải đoán.
+
+### `deletePlanLine` phải gỡ liên kết trước
+
+Chỗ duy nhất trong app xoá cứng một dòng cha. Nó **đã** từ chối xoá khi còn
+khoản chi sống trỏ tới — nhưng khoản chi **đã xoá mềm** vẫn giữ `planLineId`,
+và `NoAction` không tha. Không sửa thì người dùng nhận một dòng lỗi khoá ngoại
+khó hiểu thay vì câu tiếng Việt.
+
+Nay nó `updateMany` gỡ `planLineId` rồi mới `delete`, cả hai trong một giao
+dịch. Đó đúng là việc `SetNull` vẫn làm, chỉ khác là viết rõ ra và **chỉ đụng
+cột `planLineId`, không đụng `projectId`**.
+
+### Đường nâng cấp: `--accept-data-loss`, và lần này `db push` có kêu
+
+Đợt đầu `db push` báo "in sync" trong 1,14 giây rồi để lại 582 dòng mồ côi.
+Lần này nó **từ chối chạy**:
+
+> A unique constraint covering the columns `[projectId,id]` on the table
+> `CategoryGroup` will be added. If there are existing duplicate values, this
+> will fail. → Use the `--accept-data-loss` flag
+
+Cảnh báo này vô hại ở đây — `id` là khoá chính nên `(projectId, id)` không thể
+trùng — nhưng vẫn phải thêm cờ. Đã thử trên bản sao database thật (598 dòng):
+sau khi push vẫn **598 dòng**, `PRAGMA foreign_key_check` sạch, 0 dòng
+`projectId` rỗng, và insert trỏ chéo dự án bị database từ chối.
+
+Thứ tự chạy khi nâng cấp một database đang có dữ liệu:
+
+1. sao lưu file `.db`
+2. `npx prisma db push --skip-generate --accept-data-loss`
+3. `npm run db:backfill` — chỉ cần nếu đây là lần đầu có `projectId`
+4. `npm run db:check-refs` — phải ra "sạch" ở cả ba câu
+
+### `npm run db:check-refs` — vì vẫn không được tin `db push`
+
+SQLite dựng lại bảng khi khoá ngoại đổi, và **không kiểm lại dữ liệu đã có**.
+Ràng buộc mới chỉ chặn dòng ghi từ đó trở đi; một dòng trỏ chéo có sẵn từ trước
+sẽ sống sót qua `db push` mà không ai hay. Bài học đợt đầu, áp dụng lại.
+
+`scripts/check-refs.ts` hỏi ba câu: `PRAGMA foreign_key_check`, còn dòng nào
+`projectId` rỗng không, và có dòng con nào trỏ sang dự án khác không (soát đủ
+19 quan hệ). Đã thử gieo lỗi để chắc nó biết kêu — gieo 1 `Item` của B dưới
+nhóm của A, 1 `Expense` của A trỏ sang `Item` của B, 1 `Vendor` `projectId`
+rỗng: nó bắt cả ba và trả mã thoát khác 0. Một script soát không bao giờ đỏ
+được là một script vô dụng.
+
+### Chỉ mục `@@index([projectId])` nay thừa ở 7 model — cố ý không gỡ
+
+`@@unique([projectId, id])` đã phục vụ được mọi truy vấn lọc theo `projectId`
+(cột trái nhất). Bảy `@@index([projectId])` cũ thành thừa. Không gỡ: gỡ chúng
+bắt `db push` dựng lại bảng thêm một vòng nữa trên database thật, đổi lấy một
+chút tốc độ ghi. Đợt này rủi ro lớn nhất là dữ liệu, không phải tốc độ.
+
+### Còn hở chỗ nào
+
+- **`$queryRaw` vẫn thấy cả hai nhà.** Khoá ngoại không giúp gì ở đây, nó chỉ
+  chặn GHI sai chứ không lọc ĐỌC. Vẫn phải tự nhớ.
+- **Khoá ngoại ghép không thay lớp bọc, nó bọc lưng cho lớp bọc.** Lớp bọc lo
+  việc "đọc đúng nhà"; khoá ngoại lo việc "không nhà nào trỏ sang nhà khác".
+  Thiếu một trong hai đều hở.
+- **`Account` và `Membership` vẫn ngoài ranh giới**, đúng như thiết kế. Ai sửa
+  được `Membership` thì vào được sổ nhà khác — chốt ở đó là phân quyền, không
+  phải khoá ngoại.
+- **`ShareLink.token` vẫn duy nhất toàn cục.** Tra token là cách tìm ra dự án,
+  nên nó phải đi bằng client không bọc. Hai chỗ, đều viết rõ tại chỗ.

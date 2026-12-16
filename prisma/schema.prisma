@@ -11,6 +11,22 @@
 // hiện có không phải sửa một dòng nào: lớp bọc `lib/project-scope.ts` tự điền
 // giá trị thật. Nếu lớp bọc bị bỏ qua thì chuỗi rỗng đi thẳng xuống database và
 // khoá ngoại tới `Project` từ chối ngay — hỏng to, không hỏng im.
+//
+// KHOÁ NGOẠI GHÉP `(projectId, id)` — đợt sau nữa.
+// 19 quan hệ nội bộ đều trỏ bằng CẶP cột `(projectId, <fk>)` thay vì `<fk>`
+// một mình, và 8 model đích mang thêm `@@unique([projectId, id])` để làm đích
+// trỏ. Nhờ vậy một `Expense` của nhà A KHÔNG trỏ được sang `Item` của nhà B:
+// database từ chối, không phải lớp bọc từ chối. Đây là khác biệt quan trọng —
+// lớp bọc lách được bằng `unscopedPrisma`, khoá ngoại thì không.
+//
+// Hệ quả: `onDelete: SetNull` không còn dùng được. Khoá ngoại ghép set null CẢ
+// CẶP cột, kể cả `projectId` vốn bắt buộc, nên Prisma từ chối thẳng lúc
+// validate. 9 quan hệ tuỳ chọn trước đây dùng `SetNull` nay dùng `NoAction`:
+// xoá dòng cha mà con còn trỏ tới thì database báo lỗi, ứng dụng phải tự gỡ
+// liên kết trước. Chọn `NoAction` chứ không phải `Restrict` vì SQLite kiểm
+// `NO ACTION` ở CUỐI CÂU LỆNH, còn `RESTRICT` kiểm ngay lập tức — xoá một
+// `Project` là xoá dây chuyền, và `RESTRICT` sẽ chặn nhầm chính cú xoá dây
+// chuyền đó tuỳ thứ tự bảng. Đã thử trên SQLite thật, cả hai chiều thứ tự.
 
 generator client {
   provider = "prisma-client-js"
@@ -112,6 +128,7 @@ model CategoryGroup {
   items     Item[]
   contracts Contract[]
 
+  @@unique([projectId, id])
   @@unique([projectId, code])
   @@index([projectId])
 }
@@ -128,7 +145,7 @@ model Item {
   sortOrder Int     @default(0)
 
   project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  group        CategoryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  group        CategoryGroup @relation(fields: [projectId, groupId], references: [projectId, id], onDelete: Cascade)
   expenses     Expense[]
   contracts    Contract[]
   milestones   Milestone[]
@@ -136,6 +153,7 @@ model Item {
   planLines    PlanLine[]
   keywordRules KeywordRule[]
 
+  @@unique([projectId, id])
   @@unique([projectId, code])
   @@index([groupId])
   @@index([projectId])
@@ -157,6 +175,7 @@ model Vendor {
   expenses  Expense[]
   contracts Contract[]
 
+  @@unique([projectId, id])
   @@unique([projectId, name])
   @@index([projectId])
 }
@@ -185,12 +204,13 @@ model Contract {
   updatedAt DateTime @updatedAt
 
   project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  vendor     Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  item       Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  group      CategoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  vendor     Vendor         @relation(fields: [projectId, vendorId], references: [projectId, id], onDelete: Cascade)
+  item       Item?          @relation(fields: [projectId, itemId], references: [projectId, id], onDelete: NoAction)
+  group      CategoryGroup? @relation(fields: [projectId, groupId], references: [projectId, id], onDelete: NoAction)
   milestones Milestone[]
   variations Variation[]
 
+  @@unique([projectId, id])
   @@index([vendorId])
   @@index([projectId])
 }
@@ -208,11 +228,12 @@ model Milestone {
   sortOrder     Int       @default(0)
 
   project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  contract    Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  contract    Contract            @relation(fields: [projectId, contractId], references: [projectId, id], onDelete: Cascade)
+  item        Item?               @relation(fields: [projectId, itemId], references: [projectId, id], onDelete: NoAction)
   expenses    Expense[]
   allocations ExpenseAllocation[]
 
+  @@unique([projectId, id])
   @@index([contractId])
   @@index([projectId])
 }
@@ -231,11 +252,12 @@ model Variation {
   note            String?
 
   project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  contract    Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  contract    Contract            @relation(fields: [projectId, contractId], references: [projectId, id], onDelete: Cascade)
+  item        Item?               @relation(fields: [projectId, itemId], references: [projectId, id], onDelete: NoAction)
   expenses    Expense[]
   allocations ExpenseAllocation[]
 
+  @@unique([projectId, id])
   @@index([contractId])
   @@index([projectId])
 }
@@ -266,14 +288,15 @@ model Expense {
   updatedAt DateTime  @updatedAt
 
   project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  item        Item                @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  vendor      Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  milestone   Milestone?          @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
-  variation   Variation?          @relation(fields: [variationId], references: [id], onDelete: SetNull)
-  planLine    PlanLine?           @relation(fields: [planLineId], references: [id], onDelete: SetNull)
+  item        Item                @relation(fields: [projectId, itemId], references: [projectId, id], onDelete: Cascade)
+  vendor      Vendor?             @relation(fields: [projectId, vendorId], references: [projectId, id], onDelete: NoAction)
+  milestone   Milestone?          @relation(fields: [projectId, milestoneId], references: [projectId, id], onDelete: NoAction)
+  variation   Variation?          @relation(fields: [projectId, variationId], references: [projectId, id], onDelete: NoAction)
+  planLine    PlanLine?           @relation(fields: [projectId, planLineId], references: [projectId, id], onDelete: NoAction)
   allocations ExpenseAllocation[]
   attachments Attachment[]
 
+  @@unique([projectId, id])
   @@index([itemId])
   @@index([vendorId])
   @@index([status])
@@ -292,9 +315,9 @@ model ExpenseAllocation {
   amount      BigInt
 
   project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  expense   Expense    @relation(fields: [expenseId], references: [id], onDelete: Cascade)
-  milestone Milestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
-  variation Variation? @relation(fields: [variationId], references: [id], onDelete: Cascade)
+  expense   Expense    @relation(fields: [projectId, expenseId], references: [projectId, id], onDelete: Cascade)
+  milestone Milestone? @relation(fields: [projectId, milestoneId], references: [projectId, id], onDelete: Cascade)
+  variation Variation? @relation(fields: [projectId, variationId], references: [projectId, id], onDelete: Cascade)
 
   @@index([expenseId])
   @@index([projectId])
@@ -311,7 +334,7 @@ model Attachment {
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  expense Expense @relation(fields: [projectId, expenseId], references: [projectId, id], onDelete: Cascade)
 
   @@index([expenseId])
   @@index([projectId])
@@ -336,9 +359,10 @@ model PlanLine {
   sortOrder   Int     @default(0)
 
   project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  item     Item?     @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  item     Item?     @relation(fields: [projectId, itemId], references: [projectId, id], onDelete: NoAction)
   expenses Expense[]
 
+  @@unique([projectId, id])
   @@index([phase])
   @@index([projectId])
 }
@@ -371,7 +395,7 @@ model KeywordRule {
   hits      Int    @default(1)
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  item    Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item    Item    @relation(fields: [projectId, itemId], references: [projectId, id], onDelete: Cascade)
 
   @@unique([projectId, keyword])
   @@index([itemId])
