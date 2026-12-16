@@ -19,3 +19,7 @@ backend/.logs/
 prisma/e2e-kc.db
 tests/e2e/.keycloak-ready.json
 .next-e2e
+
+# Worktree của agent chạy nền. Đây là bản sao cả cây mã: lỡ commit vào thì repo
+# tự chứa chính nó, phình gấp nhiều lần và lịch sử không gỡ ra được.
+.claude/worktrees/

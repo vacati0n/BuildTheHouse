@@ -618,3 +618,62 @@ properties of undefined`.
 
 Cách cũ là dặn nhau "nhớ tắt dev trước". Lời dặn thì có ngày quên, nên nay
 Playwright đặt `NEXT_DIST_DIR=.next-e2e` và hai bên không còn chung thư mục.
+
+## Trợ lý đọc sổ và sửa sổ (vòng lặp công cụ)
+
+### Mật khẩu thật từng nằm trong `.env.example` — đã đổi cả hai
+
+`.env.example` được git theo dõi, và hai giá trị trong đó **trùng khớp từng ký
+tự** với `.env` thật: `OWNER_PASSWORD` và `AUTH_SECRET`. Nằm đó từ commit đầu
+tiên của dự án.
+
+Cái thứ hai nguy hiểm hơn hẳn. Mật khẩu thì còn phải gõ vào ô đăng nhập; khoá
+ký cookie thì cho phép **tự làm ra một phiên hợp lệ với vai chủ nhà**, không
+cần mật khẩu nào cả.
+
+Đã làm ba việc, và phải đủ cả ba:
+
+1. File mẫu nay là ô trống kèm hướng dẫn tự sinh.
+2. **Đổi cả hai giá trị thật.** Làm sạch file hiện tại là chưa đủ: lịch sử git
+   vẫn giữ nguyên giá trị cũ ở mọi commit đã chạm vào nó. Chừng nào giá trị còn
+   dùng được thì nó vẫn là bí mật đã lộ.
+3. Xoá sạch `AuthSession`. Đổi khoá ký xong thì cookie cũ không giải mã được,
+   nên những dòng đó thành mồ côi ngay — đúng loại rò rỉ đã vá ở mục trên.
+
+Repo chưa có remote nên phạm vi lộ dừng ở máy này. Nhưng nếu có ngày đẩy lên
+GitHub thì lịch sử đi theo, nên việc đổi không hoãn được.
+
+Để ý: `backend/infra/.env.example` làm đúng ngay từ đầu — chỉ chứa giá trị giả,
+`setup-dev-secrets.sh` sinh giá trị thật lúc dựng. Sai sót nằm ở file mẫu của
+app Next.js, không phải ở quy ước chung.
+
+### Trần số lượt gọi trợ lý, đếm theo link chứ không theo phiên
+
+Từ lúc người xem cũng trò chuyện được, mỗi câu nhắn là một lượt gọi API có tính
+tiền — và tiền đó là của chủ nhà. Link chia sẻ chỉ-xem thì gửi cho ai cũng
+được, nên chỉ cần nó lọt ra ngoài là hoá đơn tự chạy.
+
+Chỗ dễ làm sai là **khoá đếm**. Đếm theo id phiên thì kẻ cầm link chỉ việc mở
+lại link là được cấp hạn mức mới, và cái trần thành đồ trang trí. Nên khoá bám
+vào thứ không đổi khi mở phiên mới: token của link với người xem, tên người
+dùng với Keycloak. Có một bài kiểm dựng hẳn một phiên mới toanh cùng link cũ để
+khẳng định nó vẫn bị chặn.
+
+Đọc ảnh có trần riêng và thấp hơn hẳn: một tấm ảnh tốn gấp nhiều lần một câu
+chữ khi gửi lên model, dùng chung một con số thì canh sai hẳn chi phí thật.
+
+Đếm trong bộ nhớ, không ghi database — app chạy một tiến trình trên máy nhà nên
+bộ nhớ là đủ, và khởi động lại thì số đếm về 0. Ngày nào bán app cho nhiều nhà
+thì chỗ này phải viết lại, cùng lúc với mọi thứ khác phải tách theo từng khách.
+
+### `requireOwner()` trả về phiên thay vì `void`
+
+Phần lớn chỗ gọi nó xong lại gọi `getSession()` ngay sau để biết đang phục vụ
+ai — tức đọc database hai lần cho cùng một câu hỏi. Đổi kiểu trả về là mở rộng,
+không phá chỗ nào đang `await requireOwner()` mà bỏ kết quả.
+
+### Worktree của agent nền phải nằm ngoài git
+
+`.claude/worktrees/` chứa bản sao đầy đủ của cả cây mã. Lỡ `git add -A` thì repo
+tự chứa chính nó, phình gấp nhiều lần, và lịch sử không gỡ ra được. Đã thêm vào
+`.gitignore`.

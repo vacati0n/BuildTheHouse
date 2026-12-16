@@ -155,11 +155,19 @@ export async function requireSession(): Promise<Session> {
 }
 
 /** Mọi Server Action ghi dữ liệu phải gọi hàm này trước. */
-export async function requireOwner(): Promise<void> {
+/**
+ * Chặn mọi thứ không phải chủ nhà, và trả luôn phiên cho người gọi.
+ *
+ * Trả về phiên chứ không trả `void`: phần lớn chỗ gọi hàm này xong lại gọi
+ * `getSession()` ngay sau đó để biết mình đang phục vụ ai, tức là đọc
+ * database hai lần cho cùng một câu hỏi.
+ */
+export async function requireOwner(): Promise<Session> {
   const session = await getSession();
   if (session?.role !== "owner") {
     throw new Error("Link chia sẻ chỉ xem — không sửa được dữ liệu.");
   }
+  return session;
 }
 
 export async function isReadOnly(): Promise<boolean> {
