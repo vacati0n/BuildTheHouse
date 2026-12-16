@@ -1,8 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dungSchema, xoaSchema } from "../pg-schema";
 
 /**
  * Chốt chống IDOR: `projectId` nằm trong cookie, và cookie thì do phía người
@@ -17,10 +14,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * kiểm.
  */
 
-let dir = "";
+/** Schema riêng của file test này. Không file test nào khác được trùng tên. */
+const SCHEMA = "test_ctx";
+
 let db: typeof import("@prisma/client").PrismaClient.prototype;
 let resolveProject: typeof import("@/lib/auth").resolveProject;
-/** Client dùng chung của lib/db — phải ngắt luôn, không thì file .db còn bị giữ. */
+/** Client dùng chung của lib/db — phải ngắt luôn, không thì kết nối còn treo. */
 let appDb: { $disconnect: () => Promise<void> } | undefined;
 
 /** Dựng sẵn hai nhà và hai người. */
@@ -31,13 +30,7 @@ let taiKhoanA = "";
 const ISSUER = "keycloak";
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qlxn-ctx-"));
-  const url = `file:${join(dir, "ctx.db").replace(/\\/g, "/")}`;
-  execFileSync(
-    process.execPath,
-    [join("node_modules", "prisma/build/index.js"), "db", "push", "--skip-generate"],
-    { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" },
-  );
+  const url = dungSchema(SCHEMA);
 
   // Đặt DATABASE_URL TRƯỚC khi nạp lib/db: client gắn vào url lúc import.
   process.env.DATABASE_URL = url;
@@ -63,13 +56,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db?.$disconnect();
   await appDb?.$disconnect();
-  // Windows đôi khi vẫn giữ file .db một nhịp sau khi ngắt kết nối. Dọn được
-  // thì dọn; không dọn được cũng đừng làm đỏ một bài kiểm đã chạy xong.
-  try {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  } catch {
-    /* thư mục tạm, hệ điều hành sẽ lo */
-  }
+  await xoaSchema(SCHEMA);
 });
 
 describe("Cookie chỉ là một LỜI ĐỀ NGHỊ, Membership mới là câu trả lời", () => {

@@ -1,32 +1,24 @@
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { KC_DB_URL, READY_FILE, probeKeycloak } from "./keycloak-env";
+import { dungSchema } from "../pg-schema";
+import { KC_SCHEMA, READY_FILE, probeKeycloak } from "./keycloak-env";
+import { E2E_SCHEMA, EMPTY_SCHEMA } from "./schemas";
 
-function dungDb(url: string, seed: string): void {
-  const env = { ...process.env, DATABASE_URL: url };
-  const run = (script: string, args: string[]) =>
-    execFileSync(process.execPath, [join("node_modules", script), ...args], {
-      env,
-      stdio: "inherit",
-    });
-  run("prisma/build/index.js", ["db", "push", "--force-reset", "--skip-generate"]);
-  run("tsx/dist/cli.mjs", [seed]);
-}
-
-/** Dựng lại database E2E từ đầu trước mỗi lần chạy, để kết quả luôn giống nhau. */
+/**
+ * Dựng lại ba schema E2E từ đầu trước mỗi lần chạy, để kết quả luôn giống nhau.
+ *
+ * Thời SQLite đây là ba FILE .db. Postgres không có khái niệm đó, nên ba file
+ * thành ba SCHEMA trong database kiểm thử — xem `tests/pg-schema.ts`.
+ */
 export default async function globalSetup(): Promise<void> {
-  const db = (name: string) => `file:${join(process.cwd(), "prisma", name).replace(/\\/g, "/")}`;
+  dungSchema(E2E_SCHEMA, "prisma/seed.ts", true);
 
-  dungDb(db("e2e.db"), "prisma/seed.ts");
-
-  // Database thứ hai: dự án hoàn toàn trống, để kiểm tra màn hình lúc chưa có
+  // Schema thứ hai: dự án hoàn toàn trống, để kiểm tra màn hình lúc chưa có
   // dữ liệu (mục 7 — trạng thái rỗng phải chỉ việc cần làm tiếp).
-  dungDb(db("e2e-empty.db"), "scripts/seed-empty.ts");
+  dungSchema(EMPTY_SCHEMA, "scripts/seed-empty.ts", true);
 
-  // Database thứ ba: cho luồng Keycloak. Tách riêng vì các kịch bản ở đó tạo
-  // và xoá phiên liên tục, không nên lẫn vào database của 7 kịch bản chính.
-  dungDb(KC_DB_URL, "prisma/seed.ts");
+  // Schema thứ ba: cho luồng Keycloak. Tách riêng vì các kịch bản ở đó tạo
+  // và xoá phiên liên tục, không nên lẫn vào dữ liệu của 7 kịch bản chính.
+  dungSchema(KC_SCHEMA, "prisma/seed.ts", true);
 
   // Dò Keycloak một lần ở đây rồi ghi ra file: các spec phải quyết định bỏ qua
   // hay không ngay lúc nạp, mà lúc đó thì không await được.

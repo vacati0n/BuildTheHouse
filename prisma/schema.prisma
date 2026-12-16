@@ -1,6 +1,10 @@
 // Quản lý chi phí xây nhà — mô hình dữ liệu theo mục 4 REQUIREMENTS.md.
 // Tiền luôn là số nguyên VND (BigInt). Không dùng Float cho tiền.
-// SQLite không hỗ trợ enum của Prisma → dùng String + union type trong lib/finance/types.ts.
+// Các trường kiểu enum là String + union type trong lib/finance/types.ts.
+// Thời SQLite đó là bắt buộc (SQLite không có enum). Postgres thì có, nhưng
+// vẫn giữ String: đổi sang enum thật là đổi kiểu trên 9 cột đang có dữ liệu
+// thật, trong khi ràng buộc đã nằm sẵn ở Zod + union type của TypeScript. Đợt
+// này rủi ro lớn nhất là dữ liệu, không phải là chặt chẽ thêm một tầng nữa.
 //
 // Từ đợt "nhiều gia chủ" trở đi, MỌI bảng dữ liệu sổ đều mang `projectId`.
 // Dự án là đơn vị tách dữ liệu: một ngôi nhà = một `Project`. Xem mục
@@ -23,17 +27,19 @@
 // CẶP cột, kể cả `projectId` vốn bắt buộc, nên Prisma từ chối thẳng lúc
 // validate. 9 quan hệ tuỳ chọn trước đây dùng `SetNull` nay dùng `NoAction`:
 // xoá dòng cha mà con còn trỏ tới thì database báo lỗi, ứng dụng phải tự gỡ
-// liên kết trước. Chọn `NoAction` chứ không phải `Restrict` vì SQLite kiểm
-// `NO ACTION` ở CUỐI CÂU LỆNH, còn `RESTRICT` kiểm ngay lập tức — xoá một
+// liên kết trước. Chọn `NoAction` chứ không phải `Restrict` vì `NO ACTION`
+// được kiểm ở CUỐI CÂU LỆNH, còn `RESTRICT` kiểm ngay lập tức — xoá một
 // `Project` là xoá dây chuyền, và `RESTRICT` sẽ chặn nhầm chính cú xoá dây
-// chuyền đó tuỳ thứ tự bảng. Đã thử trên SQLite thật, cả hai chiều thứ tự.
+// chuyền đó tuỳ thứ tự bảng. Đã thử trên SQLite thật, cả hai chiều thứ tự;
+// thử lại trên Postgres sau khi chuyển: xoá dự án có 134 khoản chi, 76 hạng
+// mục, 307 từ khoá — đi qua, không vướng ràng buộc nào.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -130,7 +136,7 @@ model Membership {
 /// `tokenHash` chứ không phải `token`: token thật KHÔNG bao giờ nằm trong
 /// database. Nó hiện ra đúng một lần, ngay sau khi tạo, để chủ nhà chép đi gửi.
 /// Đổi lại: mất link thì không xem lại được, phải thu hồi và tạo link khác.
-/// Đó là cái giá đúng cho một bí mật nâng quyền — ai đọc được file .db (bản sao
+/// Đó là cái giá đúng cho một bí mật nâng quyền — ai đọc được dữ liệu (bản sao
 /// lưu, máy bị mượn) cũng không có đường biến nó thành một lời mời dùng được.
 model Invite {
   id        String @id @default(cuid())

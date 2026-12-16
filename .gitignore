@@ -5,6 +5,8 @@ out/
 next-env.d.ts
 .env
 .env.local
+# File SQLite cũ. Giữ dòng này: dev.db chưa bao giờ trong git và phải giữ
+# nguyên như vậy — nó còn nằm đó cho tới khi chuyển xong sang Postgres.
 prisma/*.db
 prisma/*.db-journal
 backups/

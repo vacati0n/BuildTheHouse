@@ -14,7 +14,8 @@ import { prisma, unscopedPrisma, withProject } from "./db";
  *  1. Token sinh bằng `crypto.randomBytes`, 32 byte. KHÔNG `Math.random` —
  *     `Math.random` là bộ sinh giả, đoán được trạng thái từ vài giá trị đã thấy.
  *  2. Database chỉ giữ SHA-256 của token, không giữ token. Ai đọc được file
- *     .db (bản sao lưu, máy bị mượn) cũng không dựng lại được một link dùng được.
+ *     dữ liệu (bản sao lưu, máy bị mượn) cũng không dựng lại được một link
+ *     dùng được.
  *  3. Có hạn. Hết hạn là hết, không gia hạn.
  *  4. Dùng một lần. Cú "nhận" là một `updateMany` CÓ ĐIỀU KIỆN trong giao dịch,
  *     không phải đọc-rồi-ghi: hai người bấm cùng lúc thì đúng một người được.

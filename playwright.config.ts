@@ -1,18 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
-import { join } from "node:path";
 import { KC_BASE, KC_DB_URL, KC_PORT } from "./tests/e2e/keycloak-env";
+import { E2E_SCHEMA, EMPTY_SCHEMA } from "./tests/e2e/schemas";
+import { urlCuaSchema } from "./tests/pg-schema";
 
 /**
  * E2E cho 7 kịch bản ở mục 9.
  *
- * Chạy trên một database riêng (`prisma/e2e.db`) và một cổng riêng (3100), để
- * không bao giờ đụng vào dữ liệu đang dùng ở `npm run dev`.
+ * Chạy trên một schema riêng (`e2e`) trong database kiểm thử và một cổng riêng
+ * (3100), để không bao giờ đụng vào dữ liệu đang dùng ở `npm run dev`.
  */
 
 const PORT = 3100;
 const EMPTY_PORT = 3101;
-const DB_URL = `file:${join(process.cwd(), "prisma", "e2e.db").replace(/\\/g, "/")}`;
-const EMPTY_DB_URL = `file:${join(process.cwd(), "prisma", "e2e-empty.db").replace(/\\/g, "/")}`;
+const DB_URL = urlCuaSchema(E2E_SCHEMA);
+const EMPTY_DB_URL = urlCuaSchema(EMPTY_SCHEMA);
 
 /** Build ra .next-e2e để không giẫm lên .next của `npm run dev` đang chạy. */
 const DIST = { NEXT_DIST_DIR: ".next-e2e" };

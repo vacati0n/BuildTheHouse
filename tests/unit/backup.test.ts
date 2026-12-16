@@ -9,7 +9,8 @@ import {
 /**
  * Mục 7 — sao lưu hằng ngày.
  * Phần dễ hỏng nhất là BigInt và Date: JSON không có hai kiểu này, nên phải mã
- * hoá rồi giải mã lại cho đúng. Test dùng một "database" giả để khỏi cần SQLite.
+ * hoá rồi giải mã lại cho đúng. Test dùng một "database" giả để khỏi cần
+ * database thật.
  */
 
 const TABLES = [

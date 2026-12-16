@@ -1,41 +1,29 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { dungSchema, xoaSchema } from "../pg-schema";
 import { fetchSnapshot } from "@/lib/snapshot-map";
 import { computeSummary } from "@/lib/finance/summary";
 
 /**
- * Kiểm tra đường đi thật: seed → SQLite → Snapshot → chỉ số.
+ * Kiểm tra đường đi thật: seed → Postgres → Snapshot → chỉ số.
  *
- * Tự dựng một database tạm rồi nạp seed vào đó, KHÔNG đọc dev.db: nếu đọc
- * dev.db thì mỗi lần thử tay trên trình duyệt lại làm test đỏ, mà test đỏ vì
- * dữ liệu thử nghiệm thì chẳng nói lên điều gì.
+ * Tự dựng một schema riêng rồi nạp seed vào đó, KHÔNG đọc database của
+ * `npm run dev`: nếu đọc nó thì mỗi lần thử tay trên trình duyệt lại làm test
+ * đỏ, mà test đỏ vì dữ liệu thử nghiệm thì chẳng nói lên điều gì.
  */
-let dir = "";
+/** Schema riêng của file test này. Không file test nào khác được trùng tên. */
+const SCHEMA = "test_seed";
+
 let prisma: PrismaClient;
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "qlxn-test-"));
-  const url = `file:${join(dir, "test.db").replace(/\\/g, "/")}`;
-  const env = { ...process.env, DATABASE_URL: url };
-  // Gọi thẳng file js của prisma và tsx, không qua npx: không cần shell nên
-  // chạy giống nhau trên Windows và Linux.
-  const run = (script: string, args: string[]) =>
-    execFileSync(process.execPath, [join("node_modules", script), ...args], {
-      env,
-      stdio: "ignore",
-    });
-  run("prisma/build/index.js", ["db", "push", "--skip-generate"]);
-  run("tsx/dist/cli.mjs", ["prisma/seed.ts"]);
+  const url = dungSchema(SCHEMA, "prisma/seed.ts");
   prisma = new PrismaClient({ datasources: { db: { url } } });
 }, 180_000);
 
 afterAll(async () => {
   await prisma?.$disconnect();
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  await xoaSchema(SCHEMA);
 });
 
 describe("Seed trong DB cho ra đúng các chỉ số mục 9", () => {
