@@ -107,7 +107,14 @@ export async function deletePlanLine(id: string): Promise<ActionResult> {
         `Dòng này đang gắn ${line.expenses.length} khoản chi. Gỡ liên kết trước khi xoá.`,
       );
 
-    await prisma.planLine.delete({ where: { id } });
+    // Khoản chi đã xoá mềm vẫn giữ `planLineId`, và khoá ngoại ghép dùng
+    // `NoAction` chứ không `SetNull` nữa — không gỡ liên kết trước thì database
+    // chặn, và người dùng nhận một dòng lỗi khoá ngoại khó hiểu. Gỡ ở đây cho
+    // đúng hành vi cũ: dòng kế hoạch biến mất, khoản chi ở lại, mất liên kết.
+    await prisma.$transaction(async (tx) => {
+      await tx.expense.updateMany({ where: { planLineId: id }, data: { planLineId: null } });
+      await tx.planLine.delete({ where: { id } });
+    });
     await writeAudit({
       entity: "PlanLine",
       entityId: id,

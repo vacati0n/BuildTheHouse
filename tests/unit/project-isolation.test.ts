@@ -456,9 +456,11 @@ describe("Lỗ hổng đã biết — ghi lại bằng bài kiểm, để đợt
     expect(link!.projectId).toBe(b.projectId);
   });
 
-  it("đọc lồng nhau qua quan hệ KHÔNG được lọc lại", async () => {
-    // An toàn chừng nào khoá ngoại không trỏ chéo dự án — mà chưa có gì bảo đảm
-    // điều đó. Chốt thật phải là khoá ngoại ghép (projectId, id), việc đợt sau.
+  it("đọc lồng nhau qua quan hệ vẫn KHÔNG được lọc lại — nhưng nay vô hại", async () => {
+    // Lớp bọc vẫn không với tới `include`. Khác đợt trước ở chỗ: nay khoá ngoại
+    // ghép `(projectId, id)` khiến dòng con trỏ chéo dự án KHÔNG tồn tại được,
+    // nên cái không được lọc cũng không còn gì để lọc. Xem khối
+    // "Khoá ngoại ghép" bên dưới để thấy database tự từ chối.
     const item = await A.item.findUniqueOrThrow({
       where: { id: a.itemId },
       include: { expenses: true },
@@ -482,6 +484,161 @@ describe("Lỗ hổng đã biết — ghi lại bằng bài kiểm, để đợt
         data: { phase: "NOW", name: "Mồ côi", priceMid: 1n, priceSaving: 1n },
       }),
     ).rejects.toThrow();
+  });
+});
+
+/**
+ * Khoá ngoại ghép `(projectId, id)`.
+ *
+ * Mọi bài ở đây đi bằng `root` — client KHÔNG bọc. Đó là cả điểm của khối này:
+ * lớp bọc lách được (ai cũng import được `unscopedPrisma`), khoá ngoại thì
+ * không. Nếu các bài này xanh thì ranh giới dự án nằm trong database, chứ
+ * không nằm trong kỷ luật của người viết mã.
+ */
+describe("Khoá ngoại ghép — database tự chặn trỏ chéo dự án", () => {
+  it("tạo Expense ở A trỏ itemId sang Item của B: database từ chối", async () => {
+    await expect(
+      root.expense.create({
+        data: {
+          projectId: a.projectId,
+          itemId: b.itemId, // hạng mục của NHÀ KHÁC
+          description: "Lẽ ra không tồn tại được",
+          amount: 1_000_000n,
+          status: "PAID",
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("sửa Expense của A để trỏ sang Item của B: cũng bị từ chối", async () => {
+    await expect(
+      root.expense.update({ where: { id: a.expenseId }, data: { itemId: b.itemId } }),
+    ).rejects.toThrow();
+    const sau = await root.expense.findUniqueOrThrow({ where: { id: a.expenseId } });
+    expect(sau.itemId).toBe(a.itemId);
+  });
+
+  it("cả 9 quan hệ tuỳ chọn lẫn bắt buộc đều không trỏ chéo được", async () => {
+    const thu: { ten: string; chay: () => Promise<unknown> }[] = [
+      { ten: "Item.group", chay: () => root.item.update({ where: { id: a.itemId }, data: { groupId: b.groupId } }) },
+      { ten: "Contract.vendor", chay: () => root.contract.update({ where: { id: a.contractId }, data: { vendorId: b.vendorId } }) },
+      { ten: "Contract.item", chay: () => root.contract.update({ where: { id: a.contractId }, data: { itemId: b.itemId } }) },
+      { ten: "Contract.group", chay: () => root.contract.update({ where: { id: a.contractId }, data: { groupId: b.groupId } }) },
+      { ten: "Milestone.contract", chay: () => root.milestone.update({ where: { id: a.milestoneId }, data: { contractId: b.contractId } }) },
+      { ten: "Milestone.item", chay: () => root.milestone.update({ where: { id: a.milestoneId }, data: { itemId: b.itemId } }) },
+      { ten: "Variation.contract", chay: () => root.variation.update({ where: { id: a.variationId }, data: { contractId: b.contractId } }) },
+      { ten: "Variation.item", chay: () => root.variation.update({ where: { id: a.variationId }, data: { itemId: b.itemId } }) },
+      { ten: "Expense.vendor", chay: () => root.expense.update({ where: { id: a.expenseId }, data: { vendorId: b.vendorId } }) },
+      { ten: "Expense.milestone", chay: () => root.expense.update({ where: { id: a.expenseId }, data: { milestoneId: b.milestoneId } }) },
+      { ten: "Expense.variation", chay: () => root.expense.update({ where: { id: a.expenseId }, data: { variationId: b.variationId } }) },
+      { ten: "Expense.planLine", chay: () => root.expense.update({ where: { id: a.expenseId }, data: { planLineId: b.planLineId } }) },
+      { ten: "ExpenseAllocation.expense", chay: () => root.expenseAllocation.update({ where: { id: a.allocationId }, data: { expenseId: b.expenseId } }) },
+      { ten: "ExpenseAllocation.milestone", chay: () => root.expenseAllocation.update({ where: { id: a.allocationId }, data: { milestoneId: b.milestoneId } }) },
+      { ten: "ExpenseAllocation.variation", chay: () => root.expenseAllocation.update({ where: { id: a.allocationId }, data: { variationId: b.variationId } }) },
+      { ten: "Attachment.expense", chay: () => root.attachment.update({ where: { id: a.attachmentId }, data: { expenseId: b.expenseId } }) },
+      { ten: "PlanLine.item", chay: () => root.planLine.update({ where: { id: a.planLineId }, data: { itemId: b.itemId } }) },
+      { ten: "KeywordRule.item", chay: () => root.keywordRule.update({ where: { id: a.keywordRuleId }, data: { itemId: b.itemId } }) },
+      { ten: "Expense.item", chay: () => root.expense.update({ where: { id: a.expenseId }, data: { itemId: b.itemId } }) },
+    ];
+    const lot: string[] = [];
+    for (const { ten, chay } of thu) {
+      try {
+        await chay();
+        lot.push(ten);
+      } catch {
+        /* đúng như mong đợi: database chặn */
+      }
+    }
+    expect(lot).toEqual([]);
+    expect(thu).toHaveLength(19);
+  });
+});
+
+/**
+ * Xoá dòng cha — chỗ `SetNull` phải nhường chỗ cho `NoAction`.
+ *
+ * Hành vi người dùng thấy đổi ở đâu, ghi lại bằng bài kiểm chứ không bằng một
+ * đoạn văn. Lưu ý: `Expense.item` vốn đã là `Cascade` từ trước, không phải
+ * `SetNull`, nên xoá hạng mục vẫn cuốn theo khoản chi y như cũ.
+ */
+describe("Xoá dòng cha sau khi khoá ngoại thành ghép", () => {
+  let C: PrismaClient;
+  let duAnC = "";
+  let itemC = "";
+  let itemCoKeHoach = "";
+  let planLineC = "";
+  let expenseKeHoach = "";
+
+  beforeAll(async () => {
+    const pc = await root.project.create({ data: { name: "Nhà gia chủ C", budget: 1n } });
+    duAnC = pc.id;
+    C = projectDbFrom(root, pc.id);
+    const g = await C.categoryGroup.create({ data: { code: "1", name: "Nhóm C" } });
+
+    // Đúng tình huống đề bài: một hạng mục, 20 khoản chi trỏ vào.
+    const it1 = await C.item.create({ data: { groupId: g.id, code: "MONG", name: "Móng C" } });
+    itemC = it1.id;
+    for (let i = 0; i < 20; i++) {
+      await C.expense.create({
+        data: { itemId: it1.id, description: `Khoản ${i}`, amount: 1_000_000n, status: "PAID" },
+      });
+    }
+
+    // Hạng mục thứ hai: có một dòng kế hoạch trỏ vào (quan hệ tuỳ chọn, trước
+    // đây là SetNull — đây mới là chỗ hành vi thật sự đổi).
+    const it2 = await C.item.create({ data: { groupId: g.id, code: "DIEN", name: "Điện C" } });
+    itemCoKeHoach = it2.id;
+    const pl = await C.planLine.create({
+      data: { phase: "NOW", name: "Máy lạnh C", itemId: it2.id, priceMid: 1n, priceSaving: 1n },
+    });
+    planLineC = pl.id;
+    const e = await C.expense.create({
+      data: { itemId: it2.id, planLineId: pl.id, description: "Mua máy lạnh", amount: 9n },
+    });
+    expenseKeHoach = e.id;
+  }, 60_000);
+
+  it("xoá hạng mục có 20 khoản chi: cuốn theo cả 20, y như trước đợt này", async () => {
+    // `Expense.item` là Cascade cả trước lẫn sau, chỉ khác là nay nó ghép
+    // `(projectId, itemId)`. Không có đường nào trên giao diện gọi tới nó —
+    // giao diện chỉ có `setItemArchived` (lưu trữ), không có xoá hạng mục.
+    await expect(root.item.delete({ where: { id: itemC } })).resolves.toBeTruthy();
+    expect(await root.expense.count({ where: { itemId: itemC } })).toBe(0);
+  });
+
+  it("xoá hạng mục còn dòng kế hoạch trỏ tới: nay BỊ CHẶN, trước thì gỡ liên kết", async () => {
+    // Đây là thay đổi hành vi thật sự: `PlanLine.item` từ `SetNull` sang
+    // `NoAction`. Trước: xoá được, `planLine.itemId` thành null. Nay: database
+    // từ chối, và quan trọng hơn — KHÔNG dòng nào mất `projectId`.
+    await expect(root.item.delete({ where: { id: itemCoKeHoach } })).rejects.toThrow();
+
+    const pl = await root.planLine.findUniqueOrThrow({ where: { id: planLineC } });
+    expect(pl.itemId).toBe(itemCoKeHoach);
+    expect(pl.projectId).toBe(duAnC);
+  });
+
+  it("xoá dòng kế hoạch: phải gỡ liên kết trước, đúng như deletePlanLine làm", async () => {
+    // Cú xoá trần bị chặn vì khoản chi còn trỏ tới.
+    await expect(root.planLine.delete({ where: { id: planLineC } })).rejects.toThrow();
+
+    // `deletePlanLine` trong lib/actions/plan.ts gỡ `planLineId` rồi mới xoá.
+    await root.expense.updateMany({ where: { planLineId: planLineC }, data: { planLineId: null } });
+    await expect(root.planLine.delete({ where: { id: planLineC } })).resolves.toBeTruthy();
+
+    // Khoản chi ở lại, mất liên kết, GIỮ NGUYÊN projectId — đúng hành vi cũ
+    // của SetNull, nhưng không kéo theo `projectId` xuống null.
+    const e = await root.expense.findUniqueOrThrow({ where: { id: expenseKeHoach } });
+    expect(e.planLineId).toBeNull();
+    expect(e.projectId).toBe(duAnC);
+  });
+
+  it("xoá cả dự án vẫn xoá dây chuyền được — NoAction kiểm ở cuối câu lệnh", async () => {
+    // Nếu 9 quan hệ kia dùng `Restrict` thay vì `NoAction` thì chính cú xoá này
+    // sẽ bị chặn nhầm, tuỳ thứ tự bảng. Đã thử trên SQLite thật, cả hai chiều.
+    await expect(root.project.delete({ where: { id: duAnC } })).resolves.toBeTruthy();
+    expect(await root.expense.count({ where: { projectId: duAnC } })).toBe(0);
+    expect(await root.item.count({ where: { projectId: duAnC } })).toBe(0);
+    expect(await root.planLine.count({ where: { projectId: duAnC } })).toBe(0);
   });
 });
 
