@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, withProject } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/nav/sidebar";
@@ -18,7 +18,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const project = await prisma.project.findFirst({ select: { name: true } });
+  // Ngữ cảnh mở tại đây chỉ bao đúng lời gọi này. Phần render của `children`
+  // chạy trong ngữ cảnh async khác nên KHÔNG thừa hưởng — mỗi trang tự mở lấy
+  // qua `loadSnapshot()`. Xem ghi chú ở lib/data.ts.
+  const project = await withProject(session.projectId, () =>
+    prisma.project.findFirst({ select: { name: true } }),
+  );
   const name = project?.name ?? "Dự án";
   const readOnly = session.role !== "owner";
   // Người xem có thể đến từ hai đường khác hẳn nhau: link chia sẻ ẩn danh,

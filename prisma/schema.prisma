@@ -1,6 +1,16 @@
 // Quản lý chi phí xây nhà — mô hình dữ liệu theo mục 4 REQUIREMENTS.md.
 // Tiền luôn là số nguyên VND (BigInt). Không dùng Float cho tiền.
 // SQLite không hỗ trợ enum của Prisma → dùng String + union type trong lib/finance/types.ts.
+//
+// Từ đợt "nhiều gia chủ" trở đi, MỌI bảng dữ liệu sổ đều mang `projectId`.
+// Dự án là đơn vị tách dữ liệu: một ngôi nhà = một `Project`. Xem mục
+// "Tách dữ liệu theo gia chủ" trong DECISIONS.md.
+//
+// `projectId String @default("")` — chuỗi rỗng KHÔNG có nghĩa gì cả. Nó ở đây
+// để Prisma coi cột này là tuỳ chọn trong `create`, nhờ vậy 111 lời gọi Prisma
+// hiện có không phải sửa một dòng nào: lớp bọc `lib/project-scope.ts` tự điền
+// giá trị thật. Nếu lớp bọc bị bỏ qua thì chuỗi rỗng đi thẳng xuống database và
+// khoá ngoại tới `Project` từ chối ngay — hỏng to, không hỏng im.
 
 generator client {
   provider = "prisma-client-js"
@@ -11,6 +21,8 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// Một ngôi nhà, và cũng là ranh giới tách dữ liệu. Không có cột `projectId`
+/// vì chính `id` của nó là cái mọi bảng khác trỏ về.
 model Project {
   id             String   @id @default(cuid())
   name           String
@@ -20,29 +32,102 @@ model Project {
   nearLimitPct   Int      @default(90)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  memberships        Membership[]
+  categoryGroups     CategoryGroup[]
+  items              Item[]
+  vendors            Vendor[]
+  contracts          Contract[]
+  milestones         Milestone[]
+  variations         Variation[]
+  expenses           Expense[]
+  expenseAllocations ExpenseAllocation[]
+  attachments        Attachment[]
+  planLines          PlanLine[]
+  auditLogs          AuditLog[]
+  keywordRules       KeywordRule[]
+  shareLinks         ShareLink[]
+}
+
+/// Một người dùng, khớp một–một với một danh tính của nhà cung cấp đăng nhập.
+///
+/// `subject` là `sub` trong token — định danh ổn định, không đổi khi người ta
+/// đổi email hay đổi tên. `issuer` đi kèm vì `sub` chỉ duy nhất TRONG một nhà
+/// cung cấp: `sub` của Keycloak và `sub` của Entra External ID có thể trùng
+/// nhau mà là hai người khác hẳn. Giữ cả hai thì đổi nhà cung cấp (mục 2
+/// ROADMAP.md) là thêm dòng, không phải sửa khoá.
+///
+/// KHÔNG mang `projectId`: một người có thể có mặt ở nhiều dự án. Chỗ nối
+/// người với dự án là `Membership`.
+model Account {
+  id        String   @id @default(cuid())
+  issuer    String
+  subject   String
+  email     String?
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+
+  @@unique([issuer, subject])
+  @@index([email])
+}
+
+/// Ai có vai trò gì ở dự án nào.
+///
+/// Vai trò nằm ở ĐÂY chứ không nằm ở nhà cung cấp danh tính. App role của cả
+/// Keycloak lẫn Entra External ID đều gán cho cặp (người, ứng dụng) — không có
+/// chỗ nào nhét được "của dự án nào". Một người vừa là chủ nhà của sổ mình vừa
+/// là người-chỉ-xem sổ của bố mẹ là chuyện bình thường, và hệ danh tính không
+/// diễn đạt nổi điều đó.
+///
+/// Đợt này chỉ DỰNG CHỖ. Đường đăng nhập vẫn đọc vai trò từ `AuthSession.roles`
+/// như cũ; nối `Membership` vào là việc của đợt sau.
+model Membership {
+  id         String    @id @default(cuid())
+  accountId  String
+  projectId  String
+  /// OWNER | EDITOR | VIEWER
+  role       String    @default("VIEWER")
+  invitedAt  DateTime  @default(now())
+  acceptedAt DateTime?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, projectId])
+  @@index([projectId])
 }
 
 model CategoryGroup {
   id        String  @id @default(cuid())
-  code      String  @unique
+  projectId String @default("")
+  code      String
   name      String
   sortOrder Int     @default(0)
   budget    BigInt?
 
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   items     Item[]
   contracts Contract[]
+
+  @@unique([projectId, code])
+  @@index([projectId])
 }
 
 model Item {
   id        String  @id @default(cuid())
+  projectId String @default("")
   groupId   String
-  code      String  @unique
+  code      String
   name      String
   budget    BigInt?
   note      String?
   archived  Boolean @default(false)
   sortOrder Int     @default(0)
 
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   group        CategoryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   expenses     Expense[]
   contracts    Contract[]
@@ -51,26 +136,34 @@ model Item {
   planLines    PlanLine[]
   keywordRules KeywordRule[]
 
+  @@unique([projectId, code])
   @@index([groupId])
+  @@index([projectId])
 }
 
 model Vendor {
-  id      String  @id @default(cuid())
-  name    String  @unique
-  phone   String?
-  address String?
+  id        String  @id @default(cuid())
+  projectId String @default("")
+  name      String
+  phone     String?
+  address   String?
   /// CONTRACTOR | SUPPLIER | WORKER | OTHER
-  type    String  @default("SUPPLIER")
+  type      String  @default("SUPPLIER")
   /// ACTIVE | DEFAULTED | CLOSED
-  status  String  @default("ACTIVE")
-  note    String?
+  status    String  @default("ACTIVE")
+  note      String?
 
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   expenses  Expense[]
   contracts Contract[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
 }
 
 model Contract {
   id        String    @id @default(cuid())
+  projectId String @default("")
   vendorId  String
   itemId    String?
   groupId   String?
@@ -91,6 +184,7 @@ model Contract {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   vendor     Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   item       Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
   group      CategoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
@@ -98,10 +192,12 @@ model Contract {
   variations Variation[]
 
   @@index([vendorId])
+  @@index([projectId])
 }
 
 model Milestone {
   id            String    @id @default(cuid())
+  projectId     String @default("")
   contractId    String
   itemId        String?
   name          String
@@ -111,16 +207,19 @@ model Milestone {
   dueDate       DateTime?
   sortOrder     Int       @default(0)
 
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   contract    Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
   item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
   expenses    Expense[]
   allocations ExpenseAllocation[]
 
   @@index([contractId])
+  @@index([projectId])
 }
 
 model Variation {
   id              String  @id @default(cuid())
+  projectId       String @default("")
   contractId      String
   itemId          String?
   name            String
@@ -131,16 +230,19 @@ model Variation {
   sortOrder       Int     @default(0)
   note            String?
 
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   contract    Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
   item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
   expenses    Expense[]
   allocations ExpenseAllocation[]
 
   @@index([contractId])
+  @@index([projectId])
 }
 
 model Expense {
   id          String    @id @default(cuid())
+  projectId   String @default("")
   date        DateTime?
   itemId      String
   vendorId    String?
@@ -163,6 +265,7 @@ model Expense {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   item        Item                @relation(fields: [itemId], references: [id], onDelete: Cascade)
   vendor      Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   milestone   Milestone?          @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
@@ -176,25 +279,30 @@ model Expense {
   @@index([status])
   @@index([deletedAt])
   @@index([date])
+  @@index([projectId, deletedAt])
 }
 
 /// Một khoản trả thầu có thể chia cho nhiều mốc/phát sinh (vd. đợt 2 = 162tr GĐ2 + 30tr phát sinh móng).
 model ExpenseAllocation {
   id          String  @id @default(cuid())
+  projectId   String @default("")
   expenseId   String
   milestoneId String?
   variationId String?
   amount      BigInt
 
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   expense   Expense    @relation(fields: [expenseId], references: [id], onDelete: Cascade)
   milestone Milestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
   variation Variation? @relation(fields: [variationId], references: [id], onDelete: Cascade)
 
   @@index([expenseId])
+  @@index([projectId])
 }
 
 model Attachment {
   id        String   @id @default(cuid())
+  projectId String @default("")
   expenseId String
   filename  String
   url       String
@@ -202,13 +310,16 @@ model Attachment {
   size      Int
   createdAt DateTime @default(now())
 
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
 
   @@index([expenseId])
+  @@index([projectId])
 }
 
 model PlanLine {
   id          String  @id @default(cuid())
+  projectId   String @default("")
   /// NOW | INSTALL | MOVE_IN
   phase       String
   itemId      String?
@@ -224,46 +335,63 @@ model PlanLine {
   note        String?
   sortOrder   Int     @default(0)
 
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   item     Item?     @relation(fields: [itemId], references: [id], onDelete: SetNull)
   expenses Expense[]
 
   @@index([phase])
+  @@index([projectId])
 }
 
 model AuditLog {
-  id       String   @id @default(cuid())
-  entity   String
-  entityId String
+  id        String   @id @default(cuid())
+  projectId String @default("")
+  entity    String
+  entityId  String
   /// CREATE | UPDATE | DELETE | RESTORE
-  action   String
-  summary  String?
-  before   String?
-  after    String?
-  at       DateTime @default(now())
+  action    String
+  summary   String?
+  before    String?
+  after     String?
+  at        DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([entity, entityId])
   @@index([at])
+  @@index([projectId])
 }
 
 /// Học từ lịch sử nhập để Nhập nhanh tự đoán hạng mục.
 model KeywordRule {
-  id      String @id @default(cuid())
-  keyword String @unique
-  itemId  String
-  hits    Int    @default(1)
+  id        String @id @default(cuid())
+  projectId String @default("")
+  keyword   String
+  itemId    String
+  hits      Int    @default(1)
 
-  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  item    Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
+  @@unique([projectId, keyword])
   @@index([itemId])
+  @@index([projectId])
 }
 
+/// Link chia sẻ chỉ-xem. `token` vẫn duy nhất TOÀN CỤC — nó là thông tin đăng
+/// nhập, sinh ngẫu nhiên, và tra token chính là cách tìm ra dự án.
 model ShareLink {
   id        String    @id @default(cuid())
+  projectId String @default("")
   token     String    @unique
   label     String    @default("Link chia sẻ")
   createdAt DateTime  @default(now())
   revokedAt DateTime?
   lastSeen  DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 /// Phiên đăng nhập Keycloak.
@@ -276,6 +404,9 @@ model ShareLink {
 ///    trong Server Action và Route Handler, nên không thể làm mới token từ một
 ///    Server Component đang render.
 /// 3. Có bảng này thì thu hồi phiên được thật: xoá dòng là phiên chết ngay.
+///
+/// KHÔNG mang `projectId`: một phiên là của một NGƯỜI, không của một dự án.
+/// Người đó mở dự án nào là chuyện của `Membership` và của ngữ cảnh request.
 model AuthSession {
   id           String   @id
   username     String

@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { newShareToken, requireOwner } from "@/lib/auth";
+import { newShareToken } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc } from "@/lib/text";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 const Money = z.union([z.string(), z.number()]).transform((v) => {
   const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d]/g, ""));
@@ -20,8 +20,7 @@ export async function updateProject(input: {
   contingencyPct?: number;
   nearLimitPct?: number;
 }): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const before = await prisma.project.findFirst();
     if (!before) throw new Error("Chưa có dự án");
 
@@ -63,15 +62,12 @@ export async function updateProject(input: {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Tạo link chia sẻ chỉ xem (mục 6.8). Trả về token để ghép thành URL. */
 export async function createShareLink(label?: string): Promise<ActionResult<{ token: string }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const token = newShareToken();
     const link = await prisma.shareLink.create({
       data: { token, label: nfc(label?.trim() || "Link chia sẻ") },
@@ -84,15 +80,12 @@ export async function createShareLink(label?: string): Promise<ActionResult<{ to
     });
     revalidateAll();
     return { ok: true, data: { token } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Thu hồi: người đang mở link cũng mất quyền ngay ở request kế tiếp. */
 export async function revokeShareLink(id: string): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const before = await prisma.shareLink.findUnique({ where: { id } });
     if (!before) throw new Error("Không tìm thấy link");
     if (before.revokedAt) return { ok: true };
@@ -107,7 +100,5 @@ export async function revokeShareLink(id: string): Promise<ActionResult> {
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }

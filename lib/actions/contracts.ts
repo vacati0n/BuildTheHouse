@@ -2,10 +2,9 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { nfc, nfcOrNull } from "@/lib/text";
-import { fail, revalidateAll, type ActionResult } from "./shared";
+import { ownerAction, revalidateAll, type ActionResult } from "./shared";
 
 const Money = z.union([z.string(), z.number()]).transform((v) => {
   const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d-]/g, ""));
@@ -46,8 +45,7 @@ const PayMilestoneInput = z.object({
 export async function payMilestone(
   raw: z.input<typeof PayMilestoneInput>,
 ): Promise<ActionResult<{ id: string }>> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const data = PayMilestoneInput.parse(raw);
 
     const contract = await prisma.contract.findUnique({
@@ -97,9 +95,7 @@ export async function payMilestone(
     });
     revalidateAll();
     return { ok: true, data: { id: expense.id } };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Quyết toán phát sinh: thay số ước tính bằng số chốt. */
@@ -107,8 +103,7 @@ export async function settleVariation(
   variationId: string,
   finalAmount: string | number,
 ): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const amount = Money.parse(finalAmount);
     const before = await prisma.variation.findUnique({ where: { id: variationId } });
     if (!before) throw new Error("Không tìm thấy phát sinh");
@@ -126,9 +121,7 @@ export async function settleVariation(
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /**
@@ -149,8 +142,7 @@ const DefaultInput = z.object({
 export async function markContractDefaulted(
   raw: z.input<typeof DefaultInput>,
 ): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const data = DefaultInput.parse(raw);
     const before = await prisma.contract.findUnique({
       where: { id: data.contractId },
@@ -213,9 +205,7 @@ export async function markContractDefaulted(
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Ghi nhận thu hồi từ hợp đồng vỡ — lưu số âm để giảm Đã chi và Thất thoát. */
@@ -224,8 +214,7 @@ export async function recordRecovery(
   amount: string | number,
   description: string,
 ): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const value = Money.parse(amount);
     if (value <= 0n) throw new Error("Số tiền thu hồi phải lớn hơn 0");
 
@@ -256,15 +245,12 @@ export async function recordRecovery(
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
 
 /** Ghi ngày bàn giao để tính hạn bảo hành (bàn giao + 12 tháng). */
 export async function setHandoverDate(contractId: string, date: string | null): Promise<ActionResult> {
-  try {
-    await requireOwner();
+  return ownerAction(async () => {
     const after = await prisma.contract.update({
       where: { id: contractId },
       data: { handoverAt: date ? new Date(date) : null },
@@ -278,7 +264,5 @@ export async function setHandoverDate(contractId: string, date: string | null): 
     });
     revalidateAll();
     return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+  });
 }
