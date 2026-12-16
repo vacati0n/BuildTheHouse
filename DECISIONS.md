@@ -1394,3 +1394,61 @@ chút tốc độ ghi. Đợt này rủi ro lớn nhất là dữ liệu, không
   phải khoá ngoại.
 - **`ShareLink.token` vẫn duy nhất toàn cục.** Tra token là cách tìm ra dự án,
   nên nó phải đi bằng client không bọc. Hai chỗ, đều viết rõ tại chỗ.
+
+---
+
+## Đẩy lên GitHub công khai (2026-12-16)
+
+### Viết lại lịch sử trước khi đẩy — cửa sổ duy nhất
+
+`.env.example` được git theo dõi, và từ commit đầu `e1f0747` qua ba commit nó
+chứa ĐÚNG giá trị thật của `OWNER_PASSWORD` và `AUTH_SECRET`. Đã vá file ở
+`1d6c86c` và đổi cả hai giá trị, nhưng lịch sử thì vẫn mang giá trị cũ.
+
+Lúc repo chưa có remote, phạm vi lộ chỉ là một ổ đĩa. Đẩy lên GitHub công khai
+đổi hẳn bản chất: GitHub giữ bản sao của commit kể cả sau force-push, có bot
+quét, có bên lưu lại. Nên đã chạy `git filter-repo --replace-text` trên cả 28
+commit, thay hai giá trị bằng `XOA-KHOI-LICH-SU`, TRƯỚC lần đẩy đầu tiên.
+
+Làm lúc đó được vì repo còn trống: chưa ai clone, chưa ai fork, không ai phải
+sửa remote. Sau lần đẩy đầu thì không còn cửa sổ ấy nữa.
+
+Kiểm ba lớp: quét giá trị cũ trên toàn lịch sử (không còn), quét mẫu khoá API
+và private key (0), và đọc `.env.example` của commit đầu tiên QUA API GITHUB —
+máy chủ trả về `XOA-KHOI-LICH-SU`. Lớp thứ ba mới là bằng chứng thật, hai lớp
+đầu chỉ chứng minh máy mình sạch.
+
+Mã nguồn không đổi một dòng (17.635 dòng y nguyên), `tsc` sạch, 335 bài xanh
+sau khi viết lại. `.env` thật không bị đụng vì nó chưa bao giờ trong git.
+
+Phải gỡ cả ba worktree trước khi viết lại — chúng trỏ vào commit sắp bị thay.
+Việc commit phần mobile và Entra ngay trước đó hoá ra là điều kiện cần: nếu
+còn code chưa commit trong worktree thì lúc gỡ là mất.
+
+Bản sao lưu mirror đủ 4 nhánh với lịch sử cũ nằm ở scratchpad.
+
+### Giữ `seed-data.json` với số liệu thật, dù repo công khai
+
+`seed-data.json` có trong git từ commit đầu: 123 khoản chi, 11 thanh toán trực
+tiếp, tổng 2.270.435.810 ₫, kèm tên hai nhà thầu thật (Thiên Phát, Sinh Thu)
+và số tiền từng đợt của họ.
+
+Đã nêu với chủ dự án trước khi để công khai, gồm cả điểm khác căn bản so với
+chuyện mật khẩu: mật khẩu đổi được, dữ liệu này thì không — ai tải về rồi thì
+giữ vĩnh viễn. Và hai nhà thầu không được hỏi ý kiến, trong khi giá họ nhận và
+lịch tạm ứng của họ giờ công khai cho đối thủ của họ đọc.
+
+Chủ dự án quyết định giữ nguyên số thật. Ghi lại ở đây để đợt sau không ai mở
+ra hỏi lại, và để ai đọc repo biết đây là lựa chọn có cân nhắc chứ không phải
+sơ suất.
+
+Hệ quả cho các đợt sau: `dev.db` chưa bao giờ trong git và PHẢI giữ nguyên như
+vậy — `seed-data.json` là ảnh chụp một lần, còn `dev.db` thì lớn dần theo mọi
+thứ nhập vào sau này.
+
+### Token `gh` trong môi trường này chỉ đọc được
+
+Token đăng nhập bằng một tài khoản, repo thuộc tài khoản khác: `admin: false`,
+`push: false`. Nên `gh api` không bật được Push protection và không đọc được
+`security_and_analysis` (trả rỗng, không phải "đã tắt"). Chủ dự án tự bật trên
+web. Git đẩy được là nhờ credential khác trong Windows Credential Manager.
