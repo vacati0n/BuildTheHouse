@@ -1,15 +1,37 @@
 /**
- * Hiểu câu của người dùng: bộ phân tích trước, Claude sau.
+ * Hiểu câu của người dùng rồi chọn đường đi.
  *
- * Thứ tự này có chủ ý. Bộ phân tích miễn phí, chạy offline, và quan trọng nhất
- * là cho ra cùng một kết quả với cùng một câu. Chỉ khi nó bó tay mới mượn tới
- * Claude. Dù đường nào thì kết quả cũng chỉ là ĐỀ NGHỊ, người dùng xác nhận mới
- * vào sổ.
+ * Có hai đường, và chúng làm hai việc khác hẳn nhau:
+ *
+ * - **Ghi sổ** (cũ): bộ phân tích trước, Claude sau, ra thẻ xác nhận khoản chi.
+ *   Bộ phân tích miễn phí, chạy offline, và quan trọng nhất là cùng một câu cho
+ *   ra cùng một kết quả. Chỉ khi nó bó tay mới mượn tới Claude.
+ * - **Trợ lý có công cụ** (mới): đọc sổ trả lời, hoặc đề nghị sửa một khoản đã
+ *   ghi. Dùng vòng lặp công cụ trong `agent.ts`.
+ *
+ * Chọn đường bằng `hoiTroLy()` — một bộ lọc từ khoá, chạy TRƯỚC bộ phân tích.
+ * Lý do thứ tự đó nằm trong `intent.ts`: bộ phân tích biến mọi câu thành khoản
+ * chi, kể cả câu nhờ sửa.
+ *
+ * Dù đi đường nào thì kết quả cũng chỉ là ĐỀ NGHỊ: thẻ xác nhận khoản chi, hoặc
+ * thẻ đề nghị sửa. Không đường nào tự ghi vào sổ.
  */
 import type { RefData } from "@/lib/dto";
 import { askClaude, hasClaude } from "./claude-pass";
 import { runParser } from "./parser-pass";
+import { hoiTroLy } from "./intent";
+import { runAgent, type ClaudeMessages } from "./agent";
+import type { ChatRole, ToolDeps } from "./tools/types";
 import type { ChatTurn, Understanding } from "./types";
+
+export interface UnderstandOptions {
+  role: ChatRole;
+  deps: ToolDeps;
+  /** yyyy-mm-dd; truyền vào để test không phụ thuộc đồng hồ máy. */
+  today?: string;
+  /** Tiêm SDK giả trong test. */
+  messages?: ClaudeMessages;
+}
 
 function describe(count: number): string {
   return count === 1 ? "một khoản" : `${count} khoản`;
@@ -19,10 +41,37 @@ export async function understand(
   text: string,
   ref: RefData,
   history: ChatTurn[],
+  opts: UnderstandOptions,
 ): Promise<Understanding> {
   const clean = text.trim();
   if (clean.length === 0) {
     return { reply: "Bạn nhắn gì đi, mình ghi cho.", drafts: [], source: "none" };
+  }
+
+  // Người xem không ghi được gì, nên mọi câu của họ đều đi đường trợ lý. Dựng
+  // thẻ xác nhận cho họ chỉ tổ mời gọi một thao tác sẽ bị chặn ở bước lưu.
+  const troLy = opts.role !== "owner" || hoiTroLy(clean);
+
+  if (troLy) {
+    if (!hasClaude()) return khongCoKey(opts.role);
+    try {
+      return await runAgent({
+        text: clean,
+        history,
+        ref,
+        role: opts.role,
+        deps: opts.deps,
+        today: opts.today,
+        messages: opts.messages,
+      });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : "không rõ lý do";
+      return {
+        reply: `Không gọi được Claude (${why}) nên mình chưa tra được sổ. Thử lại sau một chút nhé.`,
+        drafts: [],
+        source: "none",
+      };
+    }
   }
 
   const pass = runParser(clean, ref);
@@ -77,6 +126,27 @@ export async function understand(
   return {
     reply:
       'Câu này mình chưa hiểu. Viết kiểu "tên món + số tiền" thì mình đọc được ngay, ví dụ "đèn ốp trần 2.500.000". Muốn nói chuyện thoải mái hơn thì cắm ANTHROPIC_API_KEY vào .env.',
+    drafts: [],
+    source: "none",
+  };
+}
+
+/**
+ * Không có key thì phần đọc sổ và sửa sổ tắt hẳn — nó phải có model mới chạy.
+ * Nói thẳng ra chứ đừng im lặng trả lời suông.
+ */
+function khongCoKey(role: ChatRole): Understanding {
+  if (role !== "owner") {
+    return {
+      reply:
+        "Mình chỉ tra sổ được khi có ANTHROPIC_API_KEY trong .env. Lúc này bạn xem số trực tiếp ở trang Tổng quan nhé.",
+      drafts: [],
+      source: "none",
+    };
+  }
+  return {
+    reply:
+      'Phần tra sổ và sửa sổ cần ANTHROPIC_API_KEY trong .env mới chạy được. Chưa có key thì mình vẫn ghi sổ bình thường: nhắn kiểu "tên món + số tiền".',
     drafts: [],
     source: "none",
   };

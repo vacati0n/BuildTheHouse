@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { chatTurn } from "@/lib/actions/chat";
+import { applyProposal, chatTurn } from "@/lib/actions/chat";
 import { createExpensesBatch } from "@/lib/actions/expenses";
 import { useAction } from "@/components/use-action";
 import { Button } from "@/components/ui/button";
@@ -9,24 +9,48 @@ import { Textarea } from "@/components/ui/field";
 import { PlanMatchPanel } from "@/components/plan/plan-match-panel";
 import { formatVnd } from "@/lib/format";
 import type { ItemRef } from "@/lib/dto";
-import type { ChatDraft, ChatTurn } from "@/lib/chat/types";
+import type { ChatDraft, ChatProposal, ChatTurn } from "@/lib/chat/types";
 import { DraftCard } from "./draft-card";
+import { ProposalCard } from "./proposal-card";
 
 const GREETING: ChatTurn = {
   role: "bot",
-  text: "Chào bạn. Vừa chi gì thì kể mình nghe, mình ghi vào sổ cho.",
+  text: "Chào bạn. Vừa chi gì thì kể mình nghe, mình ghi vào sổ cho. Hỏi “còn bao nhiêu tiền” cũng được.",
 };
 
 const EXAMPLES = [
   "đèn ốp trần phòng khách 2.500.000",
   "hôm qua trả thợ sơn 5 triệu, còn nợ 2 triệu nữa",
-  "mua lavabo với vòi, chưa biết giá",
+  "mình tiêu hết bao nhiêu rồi?",
 ];
 
-export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean }) {
-  const [turns, setTurns] = useState<ChatTurn[]>([GREETING]);
+/** Người xem không ghi được gì, nên chỉ gợi ý câu hỏi. */
+const EXAMPLES_READONLY = [
+  "mình tiêu hết bao nhiêu rồi?",
+  "có vượt ngân sách không",
+  "công nợ đang bao nhiêu",
+];
+
+export function ChatView({
+  items,
+  claude,
+  readOnly = false,
+}: {
+  items: ItemRef[];
+  claude: boolean;
+  readOnly?: boolean;
+}) {
+  const [turns, setTurns] = useState<ChatTurn[]>([
+    readOnly
+      ? {
+          role: "bot",
+          text: "Chào bạn. Bạn đang xem qua link chỉ xem — mình tra số trong sổ giúp được, nhưng không ghi hay sửa gì cả.",
+        }
+      : GREETING,
+  ]);
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<ChatDraft[]>([]);
+  const [proposals, setProposals] = useState<ChatProposal[]>([]);
   const [thinking, setThinking] = useState(false);
   const [savedIds, setSavedIds] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +59,21 @@ export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean 
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, drafts, savedIds]);
+  }, [turns, drafts, proposals, savedIds]);
+
+  /**
+   * Duyệt một đề nghị — đây mới là lúc sổ đổi. `useAction` làm mới dữ liệu
+   * ngay sau đó nên dashboard thấy số mới, đúng mục 7.
+   */
+  function approve(p: ChatProposal): void {
+    void run(
+      () => applyProposal(p),
+      (data) => {
+        setProposals((list) => list.filter((x) => x.key !== p.key));
+        setTurns((t) => [...t, { role: "bot", text: data?.message ?? "Xong rồi." }]);
+      },
+    );
+  }
 
   async function send(message: string): Promise<void> {
     const clean = message.trim();
@@ -45,6 +83,7 @@ export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean 
     setTurns([...history, { role: "user", text: clean }]);
     setText("");
     setDrafts([]);
+    setProposals([]);
     setSavedIds(null);
     setError(null);
     setThinking(true);
@@ -58,6 +97,7 @@ export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean 
       const answer = res.data!;
       setTurns((t) => [...t, { role: "bot", text: answer.reply }]);
       setDrafts(answer.drafts);
+      setProposals(answer.proposals ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không gửi được, thử lại nhé.");
     } finally {
@@ -180,6 +220,27 @@ export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean 
           </section>
         ) : null}
 
+        {proposals.length > 0 ? (
+          <section className="mt-4" aria-label="Đề nghị sửa sổ chờ duyệt">
+            <h2 className="mb-2 text-xs font-medium text-muted">
+              Chờ bạn duyệt — chưa có gì đổi trong sổ
+            </h2>
+            <div className="space-y-2">
+              {proposals.map((p) => (
+                <ProposalCard
+                  key={p.key}
+                  proposal={p}
+                  disabled={pending}
+                  onApprove={() => approve(p)}
+                  onDismiss={() =>
+                    setProposals((list) => list.filter((x) => x.key !== p.key))
+                  }
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {savedIds !== null ? (
           <div className="mt-4">
             <PlanMatchPanel expenseIds={savedIds} onDone={() => setSavedIds(null)} />
@@ -195,7 +256,7 @@ export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean 
 
       {turns.length === 1 && drafts.length === 0 ? (
         <div className="flex flex-wrap gap-2">
-          {EXAMPLES.map((ex) => (
+          {(readOnly ? EXAMPLES_READONLY : EXAMPLES).map((ex) => (
             <button
               key={ex}
               type="button"
@@ -221,9 +282,11 @@ export function ChatView({ items, claude }: { items: ItemRef[]; claude: boolean 
           value={text}
           disabled={thinking}
           placeholder={
-            claude
-              ? "Kể bạn vừa chi gì…"
-              : "Kể bạn vừa chi gì… (chưa cắm API key nên mình hiểu kiểu “tên món + số tiền”)"
+            readOnly
+              ? "Hỏi mình về số liệu trong sổ…"
+              : claude
+                ? "Kể bạn vừa chi gì, hoặc hỏi về số liệu…"
+                : "Kể bạn vừa chi gì… (chưa cắm API key nên mình hiểu kiểu “tên món + số tiền”)"
           }
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

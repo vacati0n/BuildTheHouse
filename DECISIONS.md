@@ -677,3 +677,103 @@ không phá chỗ nào đang `await requireOwner()` mà bỏ kết quả.
 `.claude/worktrees/` chứa bản sao đầy đủ của cả cây mã. Lỡ `git add -A` thì repo
 tự chứa chính nó, phình gấp nhiều lần, và lịch sử không gỡ ra được. Đã thêm vào
 `.gitignore`.
+
+### Vòng lặp viết tay, không dùng Tool Runner của SDK
+
+Tool Runner gặp công cụ nào là chạy công cụ đó rồi lặp tiếp. Ở đây công cụ ghi
+phải *dừng lại* chờ người duyệt, nên quyền quyết định "chạy hay không chạy"
+phải nằm trong tay mình — chính tài liệu của Tool Runner cũng chỉ sang manual
+loop cho trường hợp cần người duyệt.
+
+`lib/chat/agent.ts`: gọi API → `stop_reason === "tool_use"` → công cụ **đọc**
+chạy luôn và nhét kết quả vào `tool_result` rồi lặp tiếp; công cụ **ghi** thì
+không chạy, vòng lặp thoát và trả đề nghị cho màn hình.
+
+Trần 8 vòng là bắt buộc chứ không phải cho đẹp: model gọi công cụ hỏng → đọc
+lỗi → gọi lại → hỏng tiếp là một vòng tròn tốn tiền rất êm ái. Chạm trần thì
+trả lời tử tế.
+
+Vòng lặp **không sống qua hai lượt nhắn**. Người dùng duyệt xong thì nhắn tiếp
+và lượt mới bắt đầu lại từ đầu. Đổi lại: không phải cất trạng thái vòng lặp ở
+đâu cả — một ứng dụng web không có chỗ nào cất thứ đó cho tử tế, và cất nhầm
+thì hai tab cùng mở sẽ giẫm lên nhau.
+
+### Thêm một công cụ = một file + một dòng
+
+`lib/chat/tools/types.ts` giữ khuôn: `defineTool({ name, kind, description,
+schema, run, apply? })`. `defineTool` sinh JSON Schema từ chính schema Zod dùng
+để kiểm đầu vào, nên hai thứ đó không bao giờ lệch nhau, và nó kiểm đầu vào
+**trước** khi `run`/`apply` thấy — chỗ hay quên nhất.
+
+Khai báo xong thì thêm vào mảng `TOOLS` trong `registry.ts`. Vòng lặp, server
+action và màn hình không cần biết có công cụ mới.
+
+Công cụ không được import Prisma. Nó nhận `ToolDeps` (`loadSummary`,
+`saveExpense`) tiêm từ `deps-live.ts` — cùng lý do với `lib/finance`: test chạy
+không cần DB, không cần mạng, không cần khoá API. Phần lớn công cụ đọc sẽ không
+phải thêm gì vào `ToolDeps`, vì `Summary` đã mang theo cả snapshot.
+
+### Phân quyền đặt ở ba lớp, cố ý trùng nhau
+
+1. `toolsFor(role)` không phát công cụ ghi cho người xem — model không gọi được
+   thứ nó không biết là có.
+2. Vòng lặp chặn lần nữa, phòng khi model đoán ra tên công cụ.
+3. Bản thân `run()` và `apply()` của công cụ ghi tự kiểm `ctx.role`.
+
+Trùng lặp ở đây là có giá: cửa vào trang có thể hở (thêm một route mới, gọi
+thẳng server action), nhưng chốt nằm ngay tại công cụ thì mọi đường đều qua nó.
+
+### Số của trợ lý phải là số của dashboard
+
+Công cụ không được tự cộng trừ, kể cả phép "còn lại = ngân sách − đã chi" trông
+vô hại. Hai nơi cùng tính một con số thì sẽ có ngày lệch, và lúc đó trợ lý nói
+khác màn hình — tệ hơn là không có trợ lý. `doc_tong_quan` chỉ đọc ra từ
+`loadSummary()`.
+
+Kết quả trả cho model luôn kèm **cả hai dạng**: `2.243.690.810 ₫ (thô:
+2243690810)`. Chỉ đưa số thô thì model tự định dạng, và nó định dạng sai kiểu
+Việt Nam khá thường xuyên.
+
+### Công cụ ghi mẫu là *sửa*, vì cái khó là trỏ đúng khoản nào
+
+Model không nhìn thấy sổ, nó chỉ nghe "sửa cái đèn hôm nọ". `sua_khoan_chi`
+tìm theo chữ trong diễn giải; ra đúng một khoản thì dựng đề nghị, ra nhiều
+khoản thì **không đoán** — trả danh sách ứng viên kèm mã để model gọi lại hoặc
+hỏi lại gia chủ. Sửa nhầm khoản là kiểu sai tệ nhất: không ai thấy gì bất
+thường cho tới lúc số tổng lệch.
+
+Đề nghị chụp lại giá trị cũ của đúng những trường sắp đổi (`check`). Lúc duyệt,
+`apply()` so lại; sổ đã đổi ở chỗ khác thì dừng chứ không ghi đè.
+
+`apply()` đi qua `updateExpense` sẵn có chứ không gọi Prisma: đường đó đã có
+kiểm quyền, chuẩn hoá, nhật ký, học từ khoá và làm mới mọi trang. Và nó giữ
+nguyên `milestoneId`/`variationId`/`planLineId` — bỏ sót mấy liên kết ấy là làm
+lệch số hợp đồng mà không ai thấy ngay.
+
+### `effort: "medium"` cho vòng lặp, `low` vẫn giữ cho phần rút trích
+
+Đọc sổ rồi trả lời nặng hơn hẳn việc rút một câu thành khoản chi: phải chọn
+công cụ, đọc một bảng số, rồi diễn giải. Nhưng đây vẫn là một lượt chat và
+người dùng đang nhìn màn hình chờ, nên không leo lên `high`. `medium` cũng là
+mặc định của Opus 5.5; viết ra để sau này đọc lại biết đây là lựa chọn chứ
+không phải bỏ quên.
+
+Không đặt `strict: true` lên định nghĩa công cụ. Nó có ích, nhưng một schema mà
+API không nhận sẽ trả 400 — mà máy này chưa có khoá API nên không thử được. Đổi
+lại, Zod kiểm đầu vào ở `defineTool`, và sai thì model nhận `tool_result` báo
+lỗi rồi tự gọi lại. Có khoá rồi thì bật lên và đo.
+
+### Chọn đường bằng từ khoá, trước khi đụng tới parser
+
+`lib/chat/intent.ts` quyết định câu này đi đường ghi sổ (parser → Claude → thẻ
+xác nhận) hay đường trợ lý (vòng lặp công cụ). Phải chạy **trước** parser, vì
+parser cố ghép mọi dòng thành khoản chi: đưa "sửa khoản đèn thành 3 triệu" cho
+nó thì nó dựng ra một khoản đèn 3 triệu mới toanh.
+
+Bộ lọc này cố tình hẹp: nghi ngờ thì để câu đi đường cũ, vì đường cũ luôn kết
+thúc bằng một thẻ xác nhận người dùng nhìn thấy. Đây là chỗ yếu đã biết — một
+câu hỏi lạ giọng sẽ bị hiểu thành câu kể chi. Thay bằng một lượt phân loại của
+model thì tốn thêm một lượt gọi API cho *mọi* câu; chưa đáng.
+
+## Đọc ảnh biên lai chuyển khoản
+
