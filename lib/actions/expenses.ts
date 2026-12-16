@@ -51,14 +51,21 @@ function normalize(data: z.output<typeof ExpenseInput>) {
 async function learnKeywords(description: string, itemId: string): Promise<void> {
   const phrases = keyphrases(description).slice(0, 6);
   for (const keyword of phrases) {
-    const existing = await prisma.keywordRule.findUnique({ where: { keyword } });
+    // `keyword` không còn duy nhất toàn cục — nay là `@@unique([projectId, keyword])`,
+    // vì hai gia chủ có quyền học cùng một từ khoá về hai hạng mục khác nhau.
+    // Trong một dự án nó vẫn duy nhất, nên findFirst + update theo `id` là
+    // tương đương, và không phải viết khoá ghép ra ở đây.
+    const existing = await prisma.keywordRule.findFirst({ where: { keyword } });
     if (!existing) {
       await prisma.keywordRule.create({ data: { keyword, itemId, hits: 1 } });
     } else if (existing.itemId === itemId) {
-      await prisma.keywordRule.update({ where: { keyword }, data: { hits: existing.hits + 1 } });
+      await prisma.keywordRule.update({
+        where: { id: existing.id },
+        data: { hits: existing.hits + 1 },
+      });
     } else if (existing.hits <= 1) {
       // Từ khoá yếu và người dùng vừa chọn mục khác → học theo lựa chọn mới nhất.
-      await prisma.keywordRule.update({ where: { keyword }, data: { itemId, hits: 1 } });
+      await prisma.keywordRule.update({ where: { id: existing.id }, data: { itemId, hits: 1 } });
     }
   }
 }

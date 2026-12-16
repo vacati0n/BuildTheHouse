@@ -48,6 +48,10 @@ async function main(): Promise<void> {
     for (let i = 0; i < need; i++) {
       const src = base[i % base.length]!;
       rows.push({
+        // Script này chạy với client KHÔNG bọc (nó chỉ có đúng một dự án và cần
+        // đo trên dữ liệu thô), nên `projectId` phải tự chép sang. Thiếu nó là
+        // khoá ngoại từ chối ngay, không ghi được dòng mồ côi nào.
+        projectId: src.projectId,
         itemId: itemIds[i % itemIds.length]!,
         description: `${src.description} #${i}`,
         amount: src.amount,

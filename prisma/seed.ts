@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { projectDbFrom } from "../lib/project-scope";
 import { keyphrases } from "../lib/keywords";
 import { nfc, nfcOrNull } from "../lib/text";
 
@@ -100,7 +101,7 @@ export async function seed(): Promise<void> {
     prisma.project.deleteMany(),
   ]);
 
-  await prisma.project.create({
+  const project = await prisma.project.create({
     data: {
       name: data.project.name,
       budget: BigInt(data.project.budget),
@@ -110,10 +111,15 @@ export async function seed(): Promise<void> {
     },
   });
 
+  // Từ đây trở xuống KHÔNG dùng `prisma` trần nữa mà dùng `db`: lớp bọc tự
+  // gắn `projectId` của dự án vừa tạo vào mọi dòng. Seed cũng là một bài kiểm
+  // chứng nhỏ cho chốt chặn — quên bọc là Prisma ném lỗi ngay dòng đầu tiên.
+  const db = projectDbFrom(prisma, project.id);
+
   // --- Nhóm & mục ---------------------------------------------------------
   const groupId = new Map<string, string>();
   for (const [i, g] of data.groups.entries()) {
-    const row = await prisma.categoryGroup.create({
+    const row = await db.categoryGroup.create({
       data: {
         code: g.code,
         name: g.name,
@@ -126,7 +132,7 @@ export async function seed(): Promise<void> {
 
   const itemId = new Map<string, string>();
   for (const [i, it] of data.items.entries()) {
-    const row = await prisma.item.create({
+    const row = await db.item.create({
       data: {
         code: it.code,
         name: it.name,
@@ -149,7 +155,7 @@ export async function seed(): Promise<void> {
   ): Promise<string> => {
     const existing = vendorId.get(name);
     if (existing) return existing;
-    const row = await prisma.vendor.create({ data: { name, type, status, note: note ?? null } });
+    const row = await db.vendor.create({ data: { name, type, status, note: note ?? null } });
     vendorId.set(name, row.id);
     return row.id;
   };
@@ -172,7 +178,7 @@ export async function seed(): Promise<void> {
   );
 
   // --- Hợp đồng thầu chính (nhóm 2) --------------------------------------
-  const mainContract = await prisma.contract.create({
+  const mainContract = await db.contract.create({
     data: {
       vendorId: vendorId.get(MAIN_CONTRACTOR)!,
       groupId: groupId.get("2")!,
@@ -193,7 +199,7 @@ export async function seed(): Promise<void> {
       : it.name.startsWith("Bảo hành")
         ? "RETENTION"
         : "ADVANCE";
-    const row = await prisma.milestone.create({
+    const row = await db.milestone.create({
       data: {
         contractId: mainContract.id,
         itemId: itemId.get(it.code)!,
@@ -209,7 +215,7 @@ export async function seed(): Promise<void> {
   const variationId = new Map<string, string>();
   for (const it of group2Items) {
     if (it.variation === null) continue;
-    const row = await prisma.variation.create({
+    const row = await db.variation.create({
       data: {
         contractId: mainContract.id,
         itemId: itemId.get(it.code)!,
@@ -224,7 +230,7 @@ export async function seed(): Promise<void> {
   }
 
   // --- Hợp đồng nội thất gỗ ----------------------------------------------
-  await prisma.contract.create({
+  await db.contract.create({
     data: {
       vendorId: vendorId.get(PANEL_CONTRACTOR)!,
       itemId: itemId.get("7.1")!,
@@ -234,7 +240,7 @@ export async function seed(): Promise<void> {
     },
   });
 
-  await prisma.contract.create({
+  await db.contract.create({
     data: {
       vendorId: vendorId.get(WOOD_CONTRACTOR)!,
       itemId: itemId.get("7.2")!,
@@ -259,7 +265,7 @@ export async function seed(): Promise<void> {
     const isSplitStage2 = p.item === "2.2";
     const vendorFor = p.item.startsWith("2.") ? vendorId.get(MAIN_CONTRACTOR)! : null;
 
-    const expense = await prisma.expense.create({
+    const expense = await db.expense.create({
       data: {
         itemId: itemId.get(p.item)!,
         vendorId: vendorFor,
@@ -274,7 +280,7 @@ export async function seed(): Promise<void> {
 
     if (isSplitStage2) {
       // 192tr = 162tr cho mốc GĐ2 (kế hoạch 161tr → trả dư 1tr) + 30tr cho phát sinh móng.
-      await prisma.expenseAllocation.createMany({
+      await db.expenseAllocation.createMany({
         data: [
           { expenseId: expense.id, milestoneId: milestoneId.get("2.2")!, amount: 162_000_000n },
           { expenseId: expense.id, variationId: variationId.get("2.13")!, amount: 30_000_000n },
@@ -287,7 +293,7 @@ export async function seed(): Promise<void> {
   for (const e of data.expenses) {
     // Mục 4.7 = sơn: gom về cửa hàng sơn để màn hình Công nợ chốt sổ được.
     const vendorName = e.vendor ?? (e.item === "4.7" ? PAINT_SUPPLIER : null);
-    await prisma.expense.create({
+    await db.expense.create({
       data: {
         itemId: itemId.get(e.item)!,
         vendorId: vendorName ? vendorId.get(vendorName)! : null,
@@ -304,7 +310,7 @@ export async function seed(): Promise<void> {
 
   // --- Kế hoạch mua -------------------------------------------------------
   for (const [i, p] of data.purchase_plan.entries()) {
-    await prisma.planLine.create({
+    await db.planLine.create({
       data: {
         phase: phaseOf(p.phase),
         name: p.name,
@@ -341,9 +347,9 @@ export async function seed(): Promise<void> {
     if (second && second[1] >= top[1]) continue;
     rules.push({ keyword, itemId: top[0], hits: top[1] });
   }
-  if (rules.length > 0) await prisma.keywordRule.createMany({ data: rules });
+  if (rules.length > 0) await db.keywordRule.createMany({ data: rules });
 
-  const expenseCount = await prisma.expense.count();
+  const expenseCount = await db.expense.count();
   console.log(
     `Đã nạp: ${data.groups.length} nhóm, ${data.items.length} mục, ${expenseCount} khoản chi, ` +
       `${data.purchase_plan.length} dòng kế hoạch, ${rules.length} từ khoá.`,

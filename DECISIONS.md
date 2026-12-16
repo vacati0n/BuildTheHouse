@@ -933,3 +933,154 @@ lời (có thể mang mẩu thân yêu cầu, mà người xem qua link cũng đ
 Còn chưa vá, đã ghi lại: `ShareLink` không có hạn dùng; `applyProposal` cho qua
 `check` rỗng; `applyImport` tin hoàn toàn dữ liệu client gửi lên; chưa giới hạn
 độ dài văn bản khi ghi.
+
+## Tách dữ liệu theo gia chủ — nền móng
+
+Đợt này không bán được cho ai cả: nó chỉ dựng nền để đợt sau sửa 111 lời gọi
+Prisma mà không rò dữ liệu. Ba thứ: schema mọc thêm một chiều, một chốt chặn,
+và một bộ kiểm chứng rằng chốt đứng vững.
+
+### Dự án là ranh giới, không phải "tenant"
+
+Một cột `projectId` trên 13 bảng, không phải mỗi khách một database.
+
+Mỗi khách một database thì cô lập là chuyện của hạ tầng chứ không phải của mã —
+quên `where` cũng không rò được. Đổi lại: 500 khách là 500 file SQLite, mỗi lần
+đổi schema là 500 lần chạy migration, và câu hỏi "tổng doanh thu tháng này" trở
+thành việc mở 500 kết nối. Với một sản phẩm chưa có khách đầu tiên, cái giá đó
+trả trước quá sớm.
+
+Và tên gọi: **dự án**, không phải "tenant" hay "workspace". Một ngôi nhà là một
+dự án; `Project` đã có sẵn trong schema từ đầu, chỉ là chưa ai trỏ về nó. Một
+người có thể có hai dự án (nhà mình và nhà bố mẹ), hai người có thể cùng một dự
+án (hai vợ chồng). Đó đúng là quan hệ nhiều–nhiều mà `Membership` diễn đạt.
+
+### Vai trò chuyển vào database, vì hệ danh tính không có chỗ nhét
+
+`Membership(accountId, projectId, role)`.
+
+App role của Keycloak lẫn của Entra External ID đều gán cho cặp **(người, ứng
+dụng)**. Không có chỗ nào ghi được "chủ nhà của dự án X, người-chỉ-xem của dự án
+Y" — mà đó là trường hợp bình thường chứ không phải trường hợp lạ. Để vai trò ở
+nhà cung cấp danh tính nghĩa là mọi người dùng chỉ có đúng một vai trò cho cả
+sản phẩm.
+
+`Account` giữ `(issuer, subject)` chứ không chỉ `subject`. `sub` chỉ duy nhất
+TRONG một nhà cung cấp: `sub` của Keycloak và `sub` của Entra có thể trùng nhau
+mà là hai người khác hẳn. Giữ cả hai thì việc đổi nhà cung cấp (mục 2
+`ROADMAP.md`) là thêm dòng, không phải sửa khoá.
+
+Đợt này chỉ **dựng chỗ**. Đường đăng nhập vẫn đọc vai trò từ `AuthSession.roles`
+như cũ, không đụng một dòng nào.
+
+### Bốn ràng buộc `@unique` phải mọc thêm một chiều
+
+```
+CategoryGroup.code  @unique → @@unique([projectId, code])
+Item.code           @unique → @@unique([projectId, code])
+Vendor.name         @unique → @@unique([projectId, name])
+KeywordRule.keyword @unique → @@unique([projectId, keyword])
+```
+
+Trước đợt này, **hai gia chủ không thể cùng có một nhà cung cấp tên "Anh
+Tuấn"**. Không phải lỗi — schema được viết cho đúng một ngôi nhà. Nhưng nó cho
+thấy đây không phải chuyện thêm một cột: mọi khái niệm trong mô hình đều phải
+mọc thêm một chiều.
+
+`ShareLink.token` giữ nguyên duy nhất toàn cục: nó là thông tin đăng nhập, sinh
+ngẫu nhiên, và tra token chính là cách tìm ra dự án.
+
+### Chốt chặn: Prisma client extension, không phải kỷ luật của người viết mã
+
+Đây là quyết định quan trọng nhất của đợt, quan trọng hơn cả schema.
+
+Có 111 lời gọi `prisma.<model>.<op>` trong `app/` và `lib/`. Nếu cách duy nhất
+để đúng là "nhớ thêm `where: { projectId }`" thì sẽ có chỗ quên — không phải có
+thể, mà chắc chắn — và một chỗ quên là gia chủ này đọc được sổ tiền của gia chủ
+kia.
+
+`lib/project-scope.ts` bọc **mọi thao tác của mọi model**:
+
+- Model mang `projectId` → tự chèn `AND: [{ projectId }]` vào `where`, tự đóng
+  dấu `projectId` vào `data` khi tạo.
+- `Project` → lọc bằng chính `id` của nó.
+- Gọi mà **chưa có ngữ cảnh dự án → ném lỗi**, không trả dữ liệu của ai cả.
+- Model mới mà chưa ai phân loại → cũng ném lỗi. Thêm bảng mà quên xếp nó vào
+  nhóm nào thì vỡ ngay bài kiểm đầu tiên, không âm thầm đi qua không lọc.
+
+Ngữ cảnh đi bằng `AsyncLocalStorage`, mở bằng `withProject(projectId, fn)`.
+
+**Vì sao không chọn ba cách kia.**
+
+*Sửa tay 111 chỗ.* Nhanh hơn, và sẽ quên. Không có cách nào biết mình đã quên
+chỗ nào, vì chỗ quên không báo lỗi — nó trả về dữ liệu, chỉ là dữ liệu của
+người khác. Cái sai này im lặng, đó là lý do nó đáng sợ.
+
+*Một hàm `db(projectId)` phải gọi ở mọi nơi.* Tốt hơn, nhưng vẫn là kỷ luật: ai
+đó import thẳng `prisma` là xong. Lớp bọc hiện tại biến chính `prisma` thành
+cái an toàn, nên đường dễ đi cũng là đường đúng.
+
+*Row-level security của Postgres.* Đúng tầng nhất — chốt nằm trong database,
+không mã nào đi vòng được. Nhưng SQLite không có, và đổi sang Postgres là một
+việc riêng 4–7 ngày (mục 5.2 `DECISIONS-ENTRA.md`) mà đợt này cố ý chưa đụng.
+Lớp bọc không cản đường RLS: ngày chuyển sang Postgres thì RLS thành lớp thứ
+hai, và hai lớp trùng nhau là chuyện tốt, đúng như phân quyền ba lớp của trợ lý.
+
+**Ném lỗi, không lặng lẽ trả rỗng.** Trả mảng rỗng khi thiếu ngữ cảnh thì màn
+hình hiện "chưa có khoản chi nào" và không ai biết có gì sai. Ném thì trang đỏ
+ngay, bài kiểm đỏ ngay. Thà hỏng to còn hơn im lặng trả nhầm dữ liệu.
+
+### `projectId String @default("")` — một chỗ xấu, cố ý
+
+Chuỗi rỗng không có nghĩa gì cả. Nó ở đó để Prisma coi `projectId` là tuỳ chọn
+trong `create`, nhờ vậy **111 lời gọi hiện có không phải sửa một dòng nào** —
+lớp bọc điền giá trị thật.
+
+Không có nó thì TypeScript bắt lỗi ở ~20 chỗ `create`, và cách duy nhất làm
+`tsc` sạch là đi điền `projectId` bằng tay ở từng chỗ — tức là làm đúng cái
+việc mà lớp bọc sinh ra để khỏi phải làm, và làm nửa vời.
+
+Giá phải trả: mất lưới an toàn của trình biên dịch. Đổi lại, lưới ở tầng
+database: `projectId` là khoá ngoại tới `Project`, nên chuỗi rỗng đi xuống tới
+nơi là bị từ chối. Bỏ qua lớp bọc không ghi được dòng mồ côi nào — chỉ là lỗi
+hiện lúc chạy thay vì lúc biên dịch. Có một bài kiểm riêng cho đúng điều này.
+
+### `withProject` cố ý `await` bên trong
+
+`PrismaPromise` lười: câu truy vấn chỉ chạy lúc có người `await` nó. Nếu
+`withProject` trả thẳng promise ra ngoài thì
+`withProject(id, () => prisma.expense.findMany())` chạy câu truy vấn **sau khi**
+ngữ cảnh đã đóng, và ném "thiếu ngữ cảnh" — một lỗi vô lý đến mức mất nửa ngày
+mới lần ra. Mất đúng nửa giờ để lần ra lần đầu; đó là lý do nó được ghi ở đây.
+
+### Chốt này không chặn được gì
+
+Ghi ra để đợt sau đừng tưởng là đã kín. Mỗi dòng đều có một bài kiểm tương ứng
+trong `tests/unit/project-isolation.test.ts`:
+
+1. **`$queryRaw` / `$executeRaw`** không đi qua lớp bọc (là thao tác của client,
+   không của model). Hiện cây mã không dùng chỗ nào.
+2. **Ghi lồng nhau** (`data: { allocations: { create: [...] } }`) chỉ được chạm
+   ở mức ngoài cùng; dòng con thiếu `projectId` và khoá ngoại từ chối — ồn ào,
+   nhưng lúc chạy chứ không lúc biên dịch.
+3. **Đọc lồng nhau** qua `include`/`select` không lọc lại. An toàn chừng nào
+   khoá ngoại không trỏ chéo dự án, mà **chưa có gì bảo đảm điều đó**:
+   `Expense.itemId` vẫn trỏ được sang `Item` của dự án khác. Chốt thật là khoá
+   ngoại ghép `(projectId, id)` — việc đợt sau, và là việc bắt buộc.
+4. **Dự án đang mở có đúng là dự án người dùng được phép mở không** — lớp bọc
+   không biết. Kiểm `Membership` là việc của tầng Server Action. Đây là chỗ
+   IDOR cổ điển.
+5. **`ShareLink` khi chưa có ngữ cảnh đi qua không lọc.** Ngoại lệ duy nhất, và
+   là lỗ hổng đã biết: tra token là cách tìm ra dự án, mà `lib/auth.ts` đợt này
+   không được đụng nên không có chỗ đặt ngữ cảnh trước lời gọi của nó. Có ngữ
+   cảnh thì nó bị lọc như mọi model khác. Lớp bọc kêu ra console mỗi lần đi qua.
+6. **`unscopedPrisma`** vẫn thấy mọi dự án. Nó tồn tại cho seed và sao lưu.
+   Import nó trong `app/` là tự mở cửa.
+
+### Giá phải trả ngay: app không chạy cho tới khi đợt sau nối ngữ cảnh
+
+Chưa có chỗ nào gọi `withProject`, nên mọi trang đều ném "thiếu ngữ cảnh dự án"
+khi mở bằng trình duyệt. Đây **không phải tác dụng phụ ngoài ý muốn** — đó
+chính là danh sách việc của đợt sau, viết bằng ngoại lệ lúc chạy thay vì bằng
+một file `TODO.md` mà không ai đọc. 111 lời gọi vẫn nguyên; thứ phải thêm là
+ngữ cảnh ở rìa ngoài mỗi request, không phải `where` ở từng lời gọi.
