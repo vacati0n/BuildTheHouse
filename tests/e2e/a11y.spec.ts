@@ -1,5 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
+import { hashInviteToken, newInviteToken } from "@/lib/invite-token";
+import { urlCuaSchema } from "../pg-schema";
+import { E2E_SCHEMA } from "./schemas";
 import { loginAsOwner } from "./helpers";
 
 /**
@@ -17,6 +21,7 @@ const PAGES = [
   ["Kế hoạch mua", "/plan"],
   ["Báo cáo", "/reports"],
   ["Cài đặt", "/settings"],
+  ["Dự án & thành viên", "/du-an"],
 ] as const;
 
 test.describe("Tiếp cận (WCAG 2 AA)", () => {
@@ -116,5 +121,120 @@ test.describe("Biểu đồ có bảng số cho trình đọc màn hình", () =>
       await expect(t.locator("caption")).toHaveCount(1);
       expect(await t.locator("tbody tr").count()).toBeGreaterThan(0);
     }
+  });
+});
+
+/**
+ * Trang nhận lời mời — quét riêng vì ba lý do:
+ *
+ * 1. Nó nằm NGOÀI nhóm `(main)`: không thanh bên, không thanh tab. Cấu trúc
+ *    khác hẳn 10 trang trên, nên lỗi tiếp cận ở đây cũng khác.
+ * 2. Người mở nó thường CHƯA đăng nhập — đúng nhóm dễ bị bỏ quên nhất khi
+ *    kiểm tiếp cận, vì mọi bài khác đều đăng nhập trước.
+ * 3. Nó có ba bộ mặt tuỳ trạng thái lời mời, và cả ba đều là trang thật người
+ *    dùng nhìn thấy.
+ *
+ * Token KHÔNG nằm trên URL của trang này: `/invite/<token>` đặt nó vào cookie
+ * rồi chuyển hướng sang `/moi`. Nên muốn tới đúng trạng thái thì phải đi qua
+ * đúng cửa ấy, không gọi thẳng được.
+ */
+test.describe("Tiếp cận — trang nhận lời mời", () => {
+  const db = new PrismaClient({ datasourceUrl: urlCuaSchema(E2E_SCHEMA) });
+
+  test.afterAll(async () => {
+    // Chỉ dọn thứ mình gieo. Không đụng Project/Membership: database này dùng
+    // chung với mọi spec khác, mà thêm một dự án thứ hai là `bootstrapMembership`
+    // tắt ngay — cả bộ e2e sẽ không đăng nhập được nữa.
+    await db.invite.deleteMany({ where: { label: { startsWith: "a11y-" } } });
+    await db.$disconnect();
+  });
+
+  /** Gieo một lời mời rồi đi qua `/invite/<token>` để nó vào cookie. */
+  async function moCuaMoi(
+    page: Page,
+    tuyChinh: { expiresAt?: Date; revokedAt?: Date; usedAt?: Date } = {},
+  ): Promise<void> {
+    const token = newInviteToken();
+    const du_an = await db.project.findFirstOrThrow({ select: { id: true } });
+    await db.invite.create({
+      data: {
+        projectId: du_an.id,
+        tokenHash: hashInviteToken(token),
+        role: "VIEWER",
+        label: `a11y-${Date.now()}`,
+        expiresAt: tuyChinh.expiresAt ?? new Date(Date.now() + 7 * 24 * 3600_000),
+        revokedAt: tuyChinh.revokedAt ?? null,
+        usedAt: tuyChinh.usedAt ?? null,
+      },
+    });
+    await page.goto(`/invite/${token}`);
+  }
+
+  async function quet(page: Page): Promise<void> {
+    await expect(page.getByRole("main")).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      results.violations.flatMap((v) =>
+        v.nodes.map((n) => ({
+          id: v.id,
+          impact: v.impact,
+          target: n.target.join(" "),
+          why: (n.failureSummary ?? "").replace(/\s+/g, " ").slice(0, 200),
+        })),
+      ),
+    ).toEqual([]);
+  }
+
+  for (const scheme of ["light", "dark"] as const) {
+    const nen = scheme === "light" ? "nền sáng" : "nền tối";
+
+    test(`không có lời mời nào đang chờ — ${nen}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/moi");
+      await expect(page.getByText("Không có lời mời nào đang chờ")).toBeVisible();
+      await quet(page);
+    });
+
+    test(`lời mời còn dùng được, người xem chưa đăng nhập — ${nen}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await moCuaMoi(page);
+      // Đây là bộ mặt quan trọng nhất: người lạ vừa bấm link bạn gửi.
+      await expect(page.getByRole("link", { name: /Đăng nhập/ })).toBeVisible();
+      await quet(page);
+    });
+
+    test(`lời mời đã hết hạn — ${nen}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await moCuaMoi(page, { expiresAt: new Date(Date.now() - 3600_000) });
+      // Khẳng định đang đứng đúng bộ mặt này trước khi quét. Thiếu dòng này thì
+      // bài kiểm vẫn xanh cả khi trang rơi về một chỗ khác — và một bài kiểm
+      // xanh nhầm còn tệ hơn không có bài kiểm.
+      await expect(page.getByText("đã hết hạn", { exact: false })).toBeVisible();
+      await quet(page);
+    });
+
+    test(`lời mời đã bị thu hồi — ${nen}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await moCuaMoi(page, { revokedAt: new Date() });
+      await expect(page.getByText("thu hồi", { exact: false })).toBeVisible();
+      await quet(page);
+    });
+
+    test(`lời mời đã có người dùng — ${nen}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await moCuaMoi(page, { usedAt: new Date() });
+      await expect(page.getByText("đã có người dùng", { exact: false })).toBeVisible();
+      await quet(page);
+    });
+  }
+
+  test("token rơi khỏi thanh địa chỉ sau khi vào", async ({ page }) => {
+    // Không phải chuyện tiếp cận, mà là chuyện bí mật: token còn trên URL thì
+    // nó đi vào lịch sử trình duyệt, vào log máy chủ, vào ảnh chụp màn hình.
+    await moCuaMoi(page);
+    expect(page.url()).toContain("/moi");
+    expect(page.url()).not.toMatch(/\/invite\//);
   });
 });

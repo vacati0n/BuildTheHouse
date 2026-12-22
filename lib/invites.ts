@@ -1,7 +1,11 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma, unscopedPrisma, withProject } from "./db";
+import { hashInviteToken, newInviteToken } from "./invite-token";
+
+// Hai hàm thuần nằm ở `./invite-token` để bài kiểm chạy bằng Node thuần nạp
+// được (file này có `server-only`). Re-export để chỗ gọi cũ không phải đổi.
+export { hashInviteToken, newInviteToken };
 
 /**
  * Link mời vào dự án: sinh, tra, nhận.
@@ -40,9 +44,7 @@ export const INVITE_DAYS_DEFAULT = 7;
 export const INVITE_DAYS_MAX = 30;
 
 /** Token thật, chỉ tồn tại trong bộ nhớ và trên màn hình người tạo. */
-export function newInviteToken(): string {
-  return randomBytes(32).toString("base64url");
-}
+
 
 /**
  * Băm token để tra và để cất.
@@ -51,9 +53,7 @@ export function newInviteToken(): string {
  * phải mật khẩu người tự nghĩ ra. Không có từ điển nào dò được 256 bit, nên
  * hàm băm chậm chỉ làm mỗi lượt mở link chậm đi mà không mua thêm gì.
  */
-export function hashInviteToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
+
 
 export interface InviteFound {
   id: string;
