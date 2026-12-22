@@ -1,0 +1,174 @@
+# Chạy toàn bộ kiểm thử trên mỗi lần đẩy lên và mỗi pull request.
+#
+# Hai việc chạy song song, cố ý:
+#
+#   nhanh — kiểu dữ liệu + 384 bài đơn vị, xong trong khoảng một phút.
+#   e2e   — dựng bản thật rồi lái trình duyệt qua 64 kịch bản, khoảng sáu phút.
+#
+# Nếu xếp nối tiếp thì một lỗi gõ nhầm kiểu dữ liệu cũng phải chờ hết e2e mới
+# biết. Song song thì cái nhanh báo trước, cái chậm vẫn chạy — người đẩy mã
+# lên thấy vấn đề sớm nhất có thể.
+#
+# Mật khẩu ở đây đều sinh mới mỗi lần chạy và chết theo máy ảo. KHÔNG dùng
+# giá trị thật, cũng không lấy từ Secrets: những tài khoản này chỉ sống trong
+# một Keycloak vứt đi, và một giá trị cố định nằm trong file công khai là một
+# giá trị sớm muộn ai đó mang sang chỗ thật.
+
+name: Kiểm thử
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# Đẩy lên liên tiếp thì huỷ lần chạy cũ: chỉ lần mới nhất mới đáng tiền.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Database kiểm thử. Tên phải khác database app, vì bộ test chạy
+  # `prisma db push --force-reset` — xem chốt chặn trong tests/pg-schema.ts.
+  TEST_DATABASE_URL: postgresql://xaynha:ci-khong-phai-bi-mat@127.0.0.1:5432/xaynha_web_test
+  DATABASE_URL: postgresql://xaynha:ci-khong-phai-bi-mat@127.0.0.1:5432/xaynha_web
+
+jobs:
+  nhanh:
+    name: Kiểu dữ liệu + bài đơn vị
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: xaynha
+          POSTGRES_PASSWORD: ci-khong-phai-bi-mat
+          POSTGRES_DB: xaynha_web
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U xaynha"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Bộ test tự dựng schema riêng cho từng file, nhưng database chứa chúng
+      # thì phải có sẵn. Postgres service chỉ tạo đúng một database.
+      - name: Dựng database kiểm thử
+        run: |
+          PGPASSWORD=ci-khong-phai-bi-mat createdb -h 127.0.0.1 -U xaynha xaynha_web_test
+
+      - run: npx prisma generate
+
+      - name: Kiểu dữ liệu
+        run: npm run typecheck
+
+      - name: Bài đơn vị
+        run: npm test
+
+  e2e:
+    name: Kịch bản đầu-cuối
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: xaynha
+          POSTGRES_PASSWORD: ci-khong-phai-bi-mat
+          POSTGRES_DB: xaynha_web
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U xaynha"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Dựng database kiểm thử
+        run: |
+          PGPASSWORD=ci-khong-phai-bi-mat createdb -h 127.0.0.1 -U xaynha xaynha_web_test
+
+      - run: npx prisma generate
+
+      # Keycloak chạy bằng `docker run` chứ không phải service container, vì nó
+      # cần gắn thư mục realm vào — service container của Actions không gắn
+      # được. Tên container phải đúng `xaynha-keycloak`: script đặt mật khẩu
+      # gọi `docker exec` theo tên đó.
+      #
+      # `start-dev` dùng database H2 nhúng, không cần Postgres riêng. Container
+      # này sống đúng một lần chạy rồi bị xoá, nên không có gì để giữ.
+      - name: Dựng Keycloak
+        run: |
+          docker run -d --name xaynha-keycloak \
+            -p 8080:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
+            -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-khong-phai-bi-mat \
+            -v "$PWD/backend/infra/keycloak:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.8.2 \
+            start-dev --import-realm
+
+          echo "-> chờ Keycloak nạp xong realm"
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/realms/xaynha >/dev/null 2>&1; then
+              echo "   lên sau ${i}0 giây"; exit 0
+            fi
+            sleep 10
+          done
+          echo "Keycloak không lên trong 10 phút. Nhật ký:"
+          docker logs xaynha-keycloak 2>&1 | tail -40
+          exit 1
+
+      # Hai tài khoản thử nằm trong file realm nhưng KHÔNG có mật khẩu: file ấy
+      # được commit lên git công khai. Mật khẩu đặt sau, qua kcadm, đúng như
+      # trên máy lập trình.
+      - name: Đặt mật khẩu tài khoản thử
+        run: |
+          cat > backend/infra/.env <<'ENV'
+          KEYCLOAK_ADMIN=admin
+          KEYCLOAK_ADMIN_PASSWORD=ci-khong-phai-bi-mat
+          DEV_OWNER_PASSWORD=ci-chunha-khong-phai-bi-mat
+          DEV_VIEWER_PASSWORD=ci-khach-khong-phai-bi-mat
+          PLANNING_WORKER_SECRET=ci-worker-khong-phai-bi-mat
+          ENV
+          bash backend/infra/keycloak/setup-dev-secrets.sh
+
+      - name: Cài trình duyệt
+        run: npx playwright install --with-deps chromium
+
+      # Playwright tự dựng bản thật rồi chạy ba máy chủ (cổng 3100/3101/3102).
+      - name: Chạy kịch bản
+        run: npm run e2e
+
+      - name: Nhật ký Keycloak khi hỏng
+        if: failure()
+        run: docker logs xaynha-keycloak 2>&1 | tail -60
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ket-qua-e2e
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
