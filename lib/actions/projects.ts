@@ -134,6 +134,24 @@ export async function createInviteAction(input: {
       throw new Error(`Hạn dùng phải từ 1 đến ${INVITE_DAYS_MAX} ngày`);
     }
 
+    // Dọn lời mời đã chết hẳn của dự án này trước khi thêm cái mới.
+    //
+    // Chỉ xoá thứ đã chết QUÁ LÂU (30 ngày), không xoá mọi thứ đã chết: chủ nhà
+    // còn muốn thấy "link gửi cho anh Tuấn đã có người dùng hôm kia". Một bảng
+    // sạch mà xoá mất vết ai đã vào bằng đường nào thì không đáng.
+    //
+    // Gắn ở đây chứ không ở một lịch chạy nền: dọn đúng lúc bảng sắp dài thêm,
+    // và không phải nuôi thêm một thứ chạy ngầm chỉ để xoá vài dòng. Đổi lại,
+    // dự án không ai mời ai nữa thì không bao giờ được dọn — chấp nhận, vì khi
+    // ấy bảng cũng không dài thêm.
+    const HAN_GIU = 30 * 24 * 60 * 60 * 1000;
+    const cat = new Date(Date.now() - HAN_GIU);
+    await prisma.invite.deleteMany({
+      where: {
+        OR: [{ expiresAt: { lt: cat } }, { usedAt: { lt: cat } }, { revokedAt: { lt: cat } }],
+      },
+    });
+
     const token = newInviteToken();
     const invite = await prisma.invite.create({
       data: {

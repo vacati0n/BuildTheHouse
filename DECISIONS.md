@@ -1624,9 +1624,10 @@ chậm nhất 408 ms, ngưỡng 1.000 ms. Đi qua socket vẫn thừa chỗ.
 
 ### Còn hở chỗ nào
 
-- **Chưa chạy `npm run db:chuyen` trên `prisma/dev.db` THẬT.** Mọi con số ở
-  trên đo trên một BẢN SAO của nó, trong một schema vứt đi. Cây chính vẫn
-  nguyên vẹn, chưa ai đụng.
+- ~~Chưa chạy `npm run db:chuyen` trên `prisma/dev.db` THẬT.~~ **Đã chạy
+  (2026-12-22).** 583 dòng sang đủ, 18 bảng khớp từng dòng, `2.243.690.810 ₫`
+  khớp từng đồng, `db:check-refs` sạch cả bốn câu. Bốn file `.db` cũ đã xoá
+  sau khi xuất một bản sao lưu JSON vào `backups/`.
 - **`node:sqlite` còn là tính năng thử nghiệm của Node.** Nó in một dòng
   `ExperimentalWarning` mỗi lần chạy. Chấp nhận được vì script chuyển dữ liệu
   chạy đúng một lần rồi thôi, nhưng nếu Node đổi API thì script này hỏng.
@@ -1634,10 +1635,65 @@ chậm nhất 408 ms, ngưỡng 1.000 ms. Đi qua socket vẫn thừa chỗ.
   test. Trên máy một người thì không thành vấn đề; CI chạy nhiều nhánh song
   song trên cùng một Postgres thì phải đặt `TEST_DATABASE_URL` khác nhau cho
   mỗi nhánh.
-- **E2E Keycloak chưa chạy.** 42/53 bài E2E xanh trên Postgres (`next build`
-  thật, ba máy chủ, ba schema). 11 bài Keycloak tự bỏ qua vì worktree không có
-  `backend/infra/.env` — phải chạy lại ở cây chính.
+- ~~E2E Keycloak chưa chạy.~~ **Đã chạy ở cây chính (2026-12-22):** 51 xanh,
+  2 bỏ qua (hai bài làm mới token cần gateway .NET). Gồm đủ 9 bài Keycloak
+  trên máy chủ Keycloak thật.
 - **Chưa có migration thật.** Vẫn `db push` như cũ, không `prisma migrate`.
   Postgres thì `prisma migrate` dùng được đàng hoàng (SQLite trước đây mới là
   chỗ nó hay dựng lại cả bảng) — nhưng đổi sang nó là một đợt riêng, và đợt này
   đã đủ dài.
+
+---
+
+## Dọn lặt vặt (2026-12-22)
+
+### Xoá bốn file SQLite, sau khi có đường lui
+
+`prisma/dev.db` và ba file e2e (~2 MB) là bản sổ chi thật ở dạng cũ. Trước khi
+xoá: chạy `npm run backup` xuất 583 dòng ra `backups/` (đã gitignore), và kiểm
+Postgres vẫn đúng `2.243.690.810 ₫` / 134 khoản. Scratchpad cũng còn bốn bản
+`.bak`, nhưng scratchpad có thể bị dọn bất cứ lúc nào — nên không tính là
+đường lui.
+
+Giữ dòng `prisma/*.db` trong `.gitignore` dù file đã xoá: ai chạy lại
+`npm run db:chuyen` sẽ lại sinh ra file ở đó, và file đó mang nguyên sổ chi.
+
+### Keycloak: container chạy theo cấu hình cũ hơn compose
+
+E2E Keycloak bỏ qua 9 bài, báo "Keycloak không chạy ở localhost:8080", trong
+khi container `healthy`. Nguyên nhân: container tạo **15/12 03:47**, dòng
+`ports: 127.0.0.1:8080:8080` thêm vào compose **15/12 14:38** — sau đó. Docker
+không đổi được ánh xạ cổng của container đang có, nên phải tạo lại.
+
+Tạo lại container Keycloak từng bị cấm trong tài liệu này, vì sợ mất user. Soát
+lại thì nỗi sợ ấy sai: user, realm và mọi vá sống nằm trong database `keycloak`
+của Postgres, không trong container. Vẫn `pg_dump` 374 KB trước khi động vào.
+Sau khi tạo lại: 6 tài khoản còn nguyên, 7 dòng `realm_smtp_config` còn nguyên.
+
+Lần `--force-recreate` đầu hỏng: cổng 9000 đã bị `aeagent` (một chương trình
+của máy, không phải của dự án) giữ trên `0.0.0.0`. Bỏ ánh xạ 9000 khỏi compose
+thay vì tắt chương trình kia — cổng quản trị không cần mở ra host, health check
+chạy bên trong container.
+
+**Bài học cho sau này:** container `healthy` không có nghĩa là cấu hình của nó
+khớp compose. `docker compose up -d` cũng KHÔNG tự sửa — nó so hash cấu hình và
+thấy khớp. Phải `--force-recreate`.
+
+### Dọn lời mời đã chết
+
+`createInviteAction` xoá lời mời đã chết quá 30 ngày của dự án đang mở, trước
+khi thêm cái mới. Ba lựa chọn, mỗi cái có lý do:
+
+- **30 ngày, không phải xoá ngay:** chủ nhà còn muốn thấy "link gửi cho anh
+  Tuấn đã có người dùng hôm kia". Bảng sạch mà mất vết ai vào bằng đường nào
+  thì không đáng.
+- **Gắn vào lúc tạo, không phải lịch chạy nền:** dọn đúng lúc bảng sắp dài
+  thêm, và không phải nuôi một thứ chạy ngầm chỉ để xoá vài dòng. Đổi lại, dự
+  án không ai mời ai nữa thì không bao giờ được dọn — khi ấy bảng cũng không
+  dài thêm.
+- **Qua `prisma` có lớp bọc, không `unscopedPrisma`:** cú dọn chỉ thấy dự án
+  đang mở. Có một bài kiểm riêng gieo lời mời chết của nhà B rồi khẳng định nó
+  còn nguyên sau khi nhà A tạo link.
+
+Ba bài kiểm, và đã gỡ đoạn dọn ra chạy thử để chắc chúng biết kêu: đỏ đúng một
+bài, trả lại thì xanh.

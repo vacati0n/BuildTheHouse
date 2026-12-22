@@ -1,26 +1,34 @@
 node_modules/
 .next/
+.next-e2e/
 out/
 *.tsbuildinfo
 next-env.d.ts
+
+# Bí mật. KHÔNG BAO GIỜ commit: .env mang DATABASE_URL có mật khẩu Postgres,
+# AUTH_SECRET ký cookie phiên, và OWNER_PASSWORD.
 .env
 .env.local
-# File SQLite cũ. Giữ dòng này: dev.db chưa bao giờ trong git và phải giữ
-# nguyên như vậy — nó còn nằm đó cho tới khi chuyển xong sang Postgres.
-prisma/*.db
-prisma/*.db-journal
+
+# Dữ liệu. backups/ chứa sổ chi thật dạng JSON — 583 dòng, tên nhà thầu, số
+# tiền từng đồng. public/uploads/ là ảnh biên lai người dùng tải lên.
 backups/
 public/uploads/
+
+# File SQLite của đợt trước. Đã chuyển sang Postgres và xoá, nhưng giữ dòng
+# này: ai chạy lại script chuyển sẽ lại sinh ra file ở đây, và file đó mang
+# nguyên sổ chi thật.
+prisma/*.db
+prisma/*.db-journal
+
+# Kết quả chạy kiểm thử, sinh lại được.
 test-results/
 playwright-report/
 .playwright/
 coverage/
-prisma/e2e.db
-prisma/e2e-empty.db
-backend/.logs/
-prisma/e2e-kc.db
 tests/e2e/.keycloak-ready.json
-.next-e2e
+
+backend/.logs/
 
 # Worktree của agent chạy nền. Đây là bản sao cả cây mã: lỡ commit vào thì repo
 # tự chứa chính nó, phình gấp nhiều lần và lịch sử không gỡ ra được.

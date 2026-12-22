@@ -70,7 +70,10 @@ services:
       PLANNING_WORKER_SECRET: ${PLANNING_WORKER_SECRET:?thieu PLANNING_WORKER_SECRET trong .env}
     ports:
       - "127.0.0.1:8080:8080"
-      - "127.0.0.1:9000:9000"   # cổng quản trị/sức khoẻ, tách khỏi cổng phục vụ
+      # Cổng quản trị 9000 KHÔNG mở ra host: trên máy này một chương trình khác
+      # (aeagent) đã giữ 0.0.0.0:9000, nên mở ra là container không khởi động
+      # nổi. Không cần mở: health check chạy BÊN TRONG container, và không ai
+      # gọi cổng quản trị từ ngoài. Muốn xem thì `docker exec` vào.
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     depends_on:

@@ -687,3 +687,74 @@ describe("Chủ nhà cuối cùng không gỡ được", () => {
     if (sau.kind === "ok") expect(sau.session.projectId).toBe(nhaA);
   });
 });
+
+describe("Dọn lời mời đã chết", () => {
+  /** Gieo một lời mời với ngày tháng tuỳ ý, trả về id. */
+  async function gieo(
+    projectId: string,
+    truong: "expiresAt" | "usedAt" | "revokedAt",
+    tuoiNgay: number,
+  ): Promise<string> {
+    const luc = new Date(Date.now() - tuoiNgay * 24 * 3600_000);
+    const row = await db.invite.create({
+      data: {
+        projectId,
+        tokenHash: `don-test-${Math.random().toString(36).slice(2)}`,
+        role: "VIEWER",
+        label: "don-test",
+        expiresAt: truong === "expiresAt" ? luc : new Date(Date.now() + 7 * 24 * 3600_000),
+        usedAt: truong === "usedAt" ? luc : null,
+        revokedAt: truong === "revokedAt" ? luc : null,
+      },
+    });
+    return row.id;
+  }
+
+  async function con(id: string): Promise<boolean> {
+    return (await db.invite.findUnique({ where: { id } })) !== null;
+  }
+
+  it("xoá thứ chết quá 30 ngày, giữ thứ chết gần đây", async () => {
+    await dangNhap("gia-chu-a", "owner", nhaA);
+    const cuHetHan = await gieo(nhaA, "expiresAt", 40);
+    const cuDaDung = await gieo(nhaA, "usedAt", 40);
+    const cuThuHoi = await gieo(nhaA, "revokedAt", 40);
+    const moiDaDung = await gieo(nhaA, "usedAt", 3);
+
+    const r = await actions.createInviteAction({ role: "VIEWER" });
+    expect(r.ok).toBe(true);
+
+    expect(await con(cuHetHan)).toBe(false);
+    expect(await con(cuDaDung)).toBe(false);
+    expect(await con(cuThuHoi)).toBe(false);
+    // Chủ nhà còn muốn thấy "link này đã có người dùng hôm kia".
+    expect(await con(moiDaDung)).toBe(true);
+  });
+
+  it("KHÔNG xoá link còn sống, dù đã tạo lâu", async () => {
+    await dangNhap("gia-chu-a", "owner", nhaA);
+    const conSong = await db.invite.create({
+      data: {
+        projectId: nhaA,
+        tokenHash: `don-test-song-${Math.random().toString(36).slice(2)}`,
+        role: "VIEWER",
+        label: "don-test",
+        createdAt: new Date(Date.now() - 100 * 24 * 3600_000),
+        expiresAt: new Date(Date.now() + 5 * 24 * 3600_000),
+      },
+    });
+
+    await actions.createInviteAction({ role: "VIEWER" });
+    expect(await con(conSong.id)).toBe(true);
+  });
+
+  it("không đụng lời mời chết của dự án KHÁC", async () => {
+    // Cú dọn đi qua `prisma.invite` (có lớp bọc), nên nó chỉ thấy dự án đang
+    // mở. Nếu ai đó đổi sang `unscopedPrisma` cho "dọn cho sạch", bài này đỏ.
+    const cuaNhaB = await gieo(nhaB, "expiresAt", 40);
+    await dangNhap("gia-chu-a", "owner", nhaA);
+    await actions.createInviteAction({ role: "VIEWER" });
+    expect(await con(cuaNhaB)).toBe(true);
+    await db.invite.deleteMany({ where: { label: "don-test" } });
+  });
+});
