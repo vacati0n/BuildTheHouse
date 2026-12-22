@@ -123,7 +123,7 @@ jobs:
           docker run -d --name xaynha-keycloak \
             -p 8080:8080 \
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
-            -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-khong-phai-bi-mat \
+            -e KC_BOOTSTRAP_ADMIN_PASSWORD=Ci-Khong-Phai-Bi-Mat-1 \
             -v "$PWD/backend/infra/keycloak:/opt/keycloak/data/import:ro" \
             quay.io/keycloak/keycloak:26.8.2 \
             start-dev --import-realm
@@ -144,12 +144,15 @@ jobs:
       # trên máy lập trình.
       - name: Đặt mật khẩu tài khoản thử
         run: |
+          # Mật khẩu phải qua chính sách của realm: dài 12, có hoa, thường,
+          # số và ký tự đặc biệt. Chính sách ấy là thật và nên giữ — CI phải
+          # chiều nó, không phải nới nó ra cho dễ chạy.
           cat > backend/infra/.env <<'ENV'
           KEYCLOAK_ADMIN=admin
-          KEYCLOAK_ADMIN_PASSWORD=ci-khong-phai-bi-mat
-          DEV_OWNER_PASSWORD=ci-chunha-khong-phai-bi-mat
-          DEV_VIEWER_PASSWORD=ci-khach-khong-phai-bi-mat
-          PLANNING_WORKER_SECRET=ci-worker-khong-phai-bi-mat
+          KEYCLOAK_ADMIN_PASSWORD=Ci-Khong-Phai-Bi-Mat-1
+          DEV_OWNER_PASSWORD=Ci-Chunha-Khong-Bi-Mat-1
+          DEV_VIEWER_PASSWORD=Ci-Khach-Khong-Bi-Mat-2
+          PLANNING_WORKER_SECRET=Ci-Worker-Khong-Bi-Mat-3
           ENV
           bash backend/infra/keycloak/setup-dev-secrets.sh
 
