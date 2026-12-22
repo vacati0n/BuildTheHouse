@@ -1,5 +1,7 @@
 # Quản lý chi phí xây nhà
 
+[![Kiểm thử](https://github.com/vacati0n/BuildTheHouse/actions/workflows/kiem-thu.yml/badge.svg)](https://github.com/vacati0n/BuildTheHouse/actions/workflows/kiem-thu.yml)
+
 Ứng dụng web thay cho file Excel 4 tab, dùng để theo dõi chi phí xây nhà 3 tầng
 (ngân sách 2,5 tỷ). Nhập liệu trên điện thoại, xem tổng quan trên máy tính.
 
@@ -358,3 +360,25 @@ phía máy chủ. Thu hồi link thì người đang mở mất quyền ngay ở
 Ngoài lộ trình:
 
 - [x] Trợ lý ghi chi `/chat` — trò chuyện để ghi khoản chi
+
+## Kiểm thử tự động
+
+Mỗi lần đẩy lên `master` hoặc mở pull request, GitHub Actions chạy hai việc
+song song:
+
+| Việc | Gồm gì | Khoảng |
+|---|---|---|
+| Kiểu dữ liệu + bài đơn vị | `tsc --noEmit`, 384 bài Vitest | 1 phút |
+| Kịch bản đầu-cuối | dựng bản thật, 64 bài Playwright | 3 phút |
+
+Việc thứ hai dựng cả một Keycloak thật rồi chạy đúng script đặt mật khẩu mà
+máy lập trình chạy — nên nếu script ấy hỏng, CI đỏ ngay, không phải đợi ai
+phát hiện bằng tay.
+
+Hỏng thì tải lên báo cáo Playwright và 60 dòng cuối nhật ký Keycloak, giữ 7
+ngày. Xem ở tab Actions, phần Artifacts của lần chạy.
+
+Mọi mật khẩu trong `.github/workflows/kiem-thu.yml` đều mang chữ
+`Khong-Bi-Mat` và chết theo máy ảo. Chúng phải qua chính sách của realm (dài
+12, có hoa, thường, số, ký tự đặc biệt) — chính sách ấy là thật và không được
+nới ra cho CI dễ chạy.

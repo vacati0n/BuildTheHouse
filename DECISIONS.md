@@ -1697,3 +1697,59 @@ khi thêm cái mới. Ba lựa chọn, mỗi cái có lý do:
 
 Ba bài kiểm, và đã gỡ đoạn dọn ra chạy thử để chắc chúng biết kêu: đỏ đúng một
 bài, trả lại thì xanh.
+
+---
+
+## CI trên GitHub Actions (2026-12-22)
+
+### Hai việc song song, không nối tiếp
+
+Kiểu dữ liệu + 384 bài đơn vị xong trong 57 giây; 64 kịch bản đầu-cuối mất 3
+phút 19. Nối tiếp thì một lỗi gõ nhầm kiểu cũng phải chờ hết e2e mới biết.
+Song song tốn gấp đôi máy ảo nhưng người đẩy mã lên biết sớm hơn ba phút, và
+máy ảo cho repo công khai thì miễn phí.
+
+### Keycloak chạy bằng `docker run`, không phải service container
+
+Service container của Actions không gắn được thư mục vào, mà Keycloak cần thư
+mục realm để `--import-realm` đọc. Nên `docker run` tay, đặt tên đúng
+`xaynha-keycloak` vì `setup-dev-secrets.sh` gọi `docker exec` theo tên ấy.
+
+Dùng `start-dev` với H2 nhúng, không nối vào Postgres: container này sống đúng
+một lần chạy rồi bị xoá, không có gì để giữ.
+
+### CI chạy đúng script mà người chạy
+
+Hai tài khoản thử nằm trong file realm nhưng **không có mật khẩu** — file ấy
+công khai trên git. CI sinh `backend/infra/.env` rồi gọi
+`setup-dev-secrets.sh`, đúng script mà máy lập trình gọi.
+
+Có thể viết riêng một đường tắt cho CI, nhưng thế thì script thật không ai
+kiểm. Giờ nếu nó hỏng, CI đỏ ngay.
+
+### Lần chạy đầu đỏ, và nó đỏ vì một lý do đúng
+
+Bước đặt mật khẩu trả về: *"Mật khẩu không hợp lệ: phải chứa ít nhất 1 ký tự
+viết hoa"*. Realm có `passwordPolicy: length(12) and upperCase(1) and
+lowerCase(1) and digits(1) and specialChars(1) and notUsername and
+passwordHistory(3)` — mật khẩu CI toàn chữ thường.
+
+Hai đường sửa: nới chính sách cho CI dễ chạy, hoặc chiều nó. Chọn đường thứ
+hai. Một realm dễ dãi trong CI là một realm không còn kiểm được thứ nó sinh ra
+để kiểm, và chính sách ấy đang bảo vệ tài khoản thật.
+
+### Mật khẩu trong file workflow là cố ý
+
+`.github/workflows/kiem-thu.yml` công khai và chứa mật khẩu nhìn thấy được.
+Không lấy từ Secrets, vì:
+
+- Chúng chỉ sống trong một Postgres và một Keycloak vứt đi sau mỗi lần chạy.
+- Để trong Secrets thì người đọc workflow tưởng chúng là thật, và sớm muộn ai
+  đó mang một giá trị như thế sang chỗ thật.
+- Mọi giá trị đều mang chữ `Khong-Bi-Mat` ngay trong nó, để ai đọc cũng thấy.
+
+### Chưa có phần đưa lên máy chủ
+
+CI xong; CD chưa. Chưa chọn nơi chạy thật, mà nơi ấy quyết định gần như mọi
+thứ của phần CD: dựng ảnh hay đẩy mã, database ở đâu, Keycloak ở đâu, bí mật
+giữ bằng gì. Chọn trước, viết sau.
