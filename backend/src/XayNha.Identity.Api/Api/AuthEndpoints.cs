@@ -94,7 +94,12 @@ public static class AuthEndpoints
         TimeProvider dongHo,
         CancellationToken ct)
     {
+        // Thân request là JSON từ người lạ. `required` của C# không ngăn được
+        // {"email": null}: thuộc tính CÓ mặt nên bộ đọc JSON cho qua, và giá
+        // trị null đi thẳng vào hàm băm mật khẩu rồi thành lỗi 500 — một lỗi
+        // 500 là một dòng trong nhật ký lỗi mà người dò gây ra được tuỳ thích.
         var nguoiDung = string.IsNullOrWhiteSpace(yeuCau.Email)
+            || string.IsNullOrEmpty(yeuCau.MatKhau)
             ? null
             : await quanLyNguoiDung.FindByEmailAsync(yeuCau.Email).ConfigureAwait(false);
 
@@ -244,8 +249,15 @@ public static class AuthEndpoints
         BoRefreshToken boRefreshToken,
         CancellationToken ct)
     {
-        var hopLe = yeuCau.VaiTro.Where(VaiTroHopLe).Distinct(StringComparer.Ordinal).ToArray();
-        if (hopLe.Length != yeuCau.VaiTro.Length)
+        var xin = yeuCau.VaiTro ?? [];
+        var hopLe = xin.Where(VaiTroHopLe).Distinct(StringComparer.Ordinal).ToArray();
+
+        // Chặn theo DANH SÁCH TRẮNG, không phải lọc im lặng: xin một vai trò
+        // không có thật thì phải bị từ chối cả yêu cầu. Lọc bỏ rồi vẫn chạy
+        // tiếp nghĩa là người gọi tưởng đã gán xong một quyền chưa từng được
+        // gán — và nếu danh sách chỉ có mỗi cái sai thì kết quả là xoá sạch
+        // vai trò của người ta.
+        if (hopLe.Length != xin.Length)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
@@ -276,24 +288,25 @@ public static class AuthEndpoints
     // Đường Microsoft (Entra ID)
     // -----------------------------------------------------------------------
 
-    private static IResult MicrosoftBatDau(
-        IOptions<EntraOptions> entra,
-        string? returnUrl)
+    private static IResult MicrosoftBatDau(IOptions<EntraOptions> entra)
     {
         if (!entra.Value.DaCauHinh)
         {
             return DuongMicrosoftDangTat();
         }
 
-        // returnUrl đi thẳng vào Location của một redirect. Nhận đường dẫn từ
-        // người gọi mà không kiểm là mở sẵn một trang chuyển hướng mở: kẻ gửi
-        // thư lừa đảo dùng chính địa chỉ app này để đẩy nạn nhân sang trang
-        // của họ, và thanh địa chỉ lúc bấm vào trông hoàn toàn đúng.
-        var dich = LaDuongDanNoiBo(returnUrl) ? returnUrl! : "/identity/dang-nhap/microsoft/xong";
-
+        // Cố ý KHÔNG nhận returnUrl từ người gọi. Một đường dẫn đi thẳng vào
+        // Location của redirect mà không kiểm là một trang chuyển hướng mở:
+        // kẻ gửi thư lừa đảo dùng chính địa chỉ app này để đẩy nạn nhân sang
+        // trang của họ, và thanh địa chỉ lúc bấm vào trông hoàn toàn đúng.
+        //
+        // Hiện chưa cần returnUrl: endpoint kết thúc trả token dưới dạng JSON
+        // chứ không điều hướng tiếp. Ngày nối web mà cần quay lại đúng trang
+        // người dùng đang đứng thì phải thêm có kiểm — danh sách trắng đường
+        // dẫn, không phải "cứ bắt đầu bằng dấu gạch chéo là được".
         var thuocTinh = new AuthenticationProperties
         {
-            RedirectUri = $"/identity/dang-nhap/microsoft/xong?returnUrl={Uri.EscapeDataString(dich)}",
+            RedirectUri = "/identity/dang-nhap/microsoft/xong",
         };
 
         return Results.Challenge(thuocTinh, [EntraOptions.TenNhaCungCap]);
@@ -463,17 +476,6 @@ public static class AuthEndpoints
         detail: "Chưa khai Entra__TenantId, Entra__ClientId và Entra__ClientSecret. "
                 + "Dùng email và mật khẩu, hoặc khai ba biến đó rồi khởi động lại service.",
         statusCode: StatusCodes.Status404NotFound);
-
-    /// <summary>
-    /// Chỉ nhận đường dẫn tương đối trong chính app này. "//ke-xau.example" và
-    /// "https://ke-xau.example" đều bị loại — cái đầu tiên trông như đường dẫn
-    /// nội bộ nhưng trình duyệt đọc nó là một địa chỉ tuyệt đối.
-    /// </summary>
-    private static bool LaDuongDanNoiBo(string? duongDan) =>
-        !string.IsNullOrWhiteSpace(duongDan)
-        && duongDan.StartsWith('/')
-        && !duongDan.StartsWith("//", StringComparison.Ordinal)
-        && !duongDan.StartsWith("/\\", StringComparison.Ordinal);
 
     private static Dictionary<string, string[]> GomLoi(IdentityResult ketQua) =>
         new(StringComparer.Ordinal)

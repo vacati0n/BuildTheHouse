@@ -18,7 +18,121 @@ thì chỉ là một ứng dụng bị cắt đôi, mọi thay đổi vẫn ph�
 Mỗi service một cơ sở dữ liệu riêng, và **không service nào đọc bảng của service
 kia**. Chung cơ sở dữ liệu thì tách làm gì — đổi một cột là vỡ cả hai.
 
+## Một nơi phát token, hai đường đăng nhập
+
+> Mục này thay cho quyết định "Keycloak chứ không tự viết phần đăng nhập" bên
+> dưới. Mục cũ giữ lại nguyên văn vì hai lý do: container Keycloak **vẫn đang
+> chạy** cho app web Next.js, và ba cái bẫy chép trong đó vẫn đúng với ai phải
+> sửa realm.
+
+Chủ dự án bỏ Keycloak khỏi backend .NET và thay bằng hai đường đăng nhập song
+song: tài khoản Microsoft (Entra ID) và email + mật khẩu (ASP.NET Core
+Identity). Thiết kế đã chốt:
+
+```
+"Đăng nhập bằng Microsoft" ─► Entra ID ─┐
+                                        ▼
+email + mật khẩu ─────────► XayNha.Identity.Api (8003) ─► JWT của app
+                                                              │
+                                        Expenses / Planning kiểm token này
+```
+
+**Identity.Api là nơi DUY NHẤT phát token.** Entra không cấp token cho
+Expenses hay Planning; nó chỉ trả lời một câu — *người đang gõ cửa là ai* — rồi
+Identity.Api đổi câu trả lời đó thành token của app.
+
+Ba lý do, theo thứ tự quan trọng:
+
+1. **Hai issuer là hai nhánh kiểm tra, và một nhánh sót là một lỗ.** Để Entra
+   và Identity cùng phát token thì mỗi service phải chấp nhận hai người cấp,
+   hai bộ khoá, hai cách gói vai trò. Mã kiểm token là chỗ mà sai thì không ai
+   nhìn thấy: một token lọt qua trông y hệt một token hợp lệ.
+
+2. **Vai trò phải nằm trong database của app.** App role của Entra gán cho cặp
+   (người dùng, ứng dụng) nên không có chỗ nhét "của nhà nào", và mỗi app
+   registration chỉ chứa được **700 định nghĩa quyền** — khoảng 350 gia chủ là
+   hết chỗ. Chi tiết và nguồn: `DECISIONS-ENTRA.md` mục 4. Quan trọng hơn:
+   quyền để ở nhà cung cấp danh tính thì muốn biết ai xem được sổ nào phải đi
+   hỏi Microsoft, không đọc được bằng một câu SQL, và rời đi thì mang theo
+   không được.
+
+3. **Hai đường vào phải ra cùng một thứ.** Người đăng nhập bằng Microsoft và
+   người đăng nhập bằng mật khẩu nhận token giống hệt nhau, nên không có đoạn
+   mã nào phía sau cần biết — hay có cơ hội xử lý khác đi — họ vào bằng đường
+   nào.
+
+**Đường Entra mặc định TẮT.** Ba biến môi trường để trống thì service vẫn chạy
+đầy đủ bằng email + mật khẩu; đó là trạng thái hiện nay vì chưa có tenant
+Azure. Nhưng khai **nửa vời** thì service cố ý không khởi động: một cấu hình có
+ClientId mà thiếu ClientSecret nghĩa là ai đó tưởng đường Microsoft đã bật,
+trong khi nó im lặng không hoạt động. Đó là lớp options duy nhất trong dự án
+không đánh `[Required]` lên từng trường, và đây là lý do.
+
+## Refresh token: xoay vòng, và huỷ cả chuỗi khi bị tái dụng
+
+Mỗi refresh token dùng được **đúng một lần**. Dùng xong nó chết, một token mới
+cùng chuỗi ra đời.
+
+Nếu một token đã chết lại được trình ra, nghĩa là có hai bên cùng cầm nó —
+người thật và kẻ trộm — mà không có cách nào biết bên nào đang gõ cửa. Nên huỷ
+**cả chuỗi**: người thật phải đăng nhập lại (phiền một lần), kẻ trộm mất sạch.
+
+Không có bước này thì một refresh token bị đánh cắp sống tới tận ngày hết hạn,
+và không ai — kể cả chủ tài khoản — nhìn thấy gì bất thường.
+
+Hai chi tiết dễ bỏ sót, cả hai đều đã có bài kiểm thử:
+
+- **Bảng chỉ giữ băm SHA-256, không giữ token.** Refresh token là 32 byte ngẫu
+  nhiên nên không có gì để đoán — SHA-256 là đủ, không cần hàm băm chậm như
+  với mật khẩu người tự nghĩ ra. Điều quan trọng là bảng lộ ra thì kẻ đọc được
+  cũng không đăng nhập thay ai được.
+- **Bước đánh dấu "đã dùng" chạy bằng một câu `UPDATE` có điều kiện**, không
+  phải đọc-rồi-ghi. Hai request mang cùng một token đến cùng lúc thì chỉ một
+  câu lệnh đổi được dòng; câu thua cuộc nhận 0 dòng và được xử lý như tái dụng.
+  Làm theo kiểu đọc-rồi-ghi thì cả hai cùng thấy chưa ai dùng, và chuỗi bị
+  tách làm đôi — đúng cái lỗ mà việc phát hiện tái dụng định bịt.
+
+## Ký bằng RSA chứ không phải HMAC
+
+Với HMAC, khoá kiểm cũng chính là khoá ký. Nghĩa là mỗi service muốn **kiểm**
+token đều phải giữ khoá **phát được** token — ba bản sao của quyền phát token
+là ba chỗ để mất nó.
+
+Với RSA, Identity.Api giữ khoá riêng, còn Expenses và Planning chỉ lấy khoá
+công khai qua `/.well-known/jwks.json`. Kéo theo một lợi ích thực tế: xoay
+khoá chỉ cần khởi động lại một service chứ không phải ba.
+
+Mã khoá (`kid`) **tính ra** theo RFC 7638 chứ không đặt tay. Đặt tay thì ngày
+xoay khoá mà quên đổi `kid`, các service vẫn lấy được khoá cũ theo `kid` và từ
+chối mọi token mới — triệu chứng là "tự nhiên cả nhà không ai đăng nhập được",
+mà nhật ký chỉ nói `signature validation failed`.
+
+Thiếu khoá riêng thì service **không khởi động**. Cám dỗ ở đây là tự sinh một
+khoá khi thiếu cấu hình: service chạy lên, mọi thứ xanh, và mỗi lần khởi động
+lại là toàn bộ token đang sống chết sạch — mà không ai hiểu vì sao.
+
+## Tài khoản đầu tiên thành chủ nhà
+
+Tài khoản **đầu tiên** đăng ký vào hệ thống trống tự nhận vai trò `owner`; mọi
+tài khoản sau đó không có vai trò nào cho tới khi chủ nhà gán.
+
+Hai cách còn lại đều tệ hơn: cho mọi người tự đăng ký thành chủ nhà thì ai
+biết địa chỉ cũng xem được sổ chi; bắt sửa tay trong `psql` thì người ta sẽ
+sửa tay cả những lần sau nữa.
+
+Chỗ chưa chặt, nói thẳng: việc đếm "đã có bao nhiêu người" và việc gán vai trò
+không nằm trong cùng một giao dịch. Hai người đăng ký đúng cùng một khoảnh
+khắc trên một hệ thống trống thì về lý thuyết cả hai cùng thành chủ nhà. Cửa
+sổ đó dài vài mili giây và chỉ tồn tại đúng một lần trong đời hệ thống, lúc
+cài đặt, nên chưa đáng đổi lấy một giao dịch bao quanh đường đăng ký — nhưng
+nó có thật và ghi ở đây để không ai tưởng là đã xử lý.
+
 ## Keycloak chứ không tự viết phần đăng nhập
+
+> **Hết hiệu lực với backend .NET** kể từ khi có `XayNha.Identity.Api`. Giữ
+> nguyên vì app web Next.js vẫn đang dùng Keycloak, và ba cái bẫy chép dưới
+> đây vẫn đúng với ai phải sửa realm.
+
 
 Tự viết thì phải tự làm đúng: băm mật khẩu, xoay vòng refresh token, phát hiện
 token bị sao chép, chống dò mật khẩu, thu hồi phiên, chính sách mật khẩu. Mỗi
@@ -56,6 +170,13 @@ bằng `docker compose down -v`: mất sạch user đã tạo.
 
 ## Audience: lớp bảo vệ dễ quên nhất
 
+> Phần dưới đây viết cho thời Keycloak. Nguyên tắc không đổi và
+> `ValidateAudience = true` vẫn còn nguyên, nhưng **một chi tiết đã khác**:
+> Identity.Api phát một token mang cả ba audience, nên token dùng ở Expenses
+> cũng dùng được ở Planning, và tài khoản máy `planning-worker` không còn tồn
+> tại. Xem mục "Chỗ còn hở" cuối tài liệu này.
+
+
 Mặc định Keycloak không đặt tên API vào `aud` của token. Nếu API không kiểm
 `aud`, thì **bất kỳ token nào do realm cấp cũng mở được nó** — kể cả token của
 một ứng dụng khác trong cùng realm, do một người chỉ có quyền ở ứng dụng đó.
@@ -65,20 +186,38 @@ Nên mỗi API có một client riêng, mỗi client xin đúng audience nó c�
 Expenses: nó không có việc gì ở Planning API, và token của nó gọi sang đó là
 401. Đây là quyền tối thiểu, kiểm được bằng một dòng lệnh.
 
-## Dịch vai trò từ Keycloak sang ASP.NET
+## Vai trò ra claim phẳng, và vì sao lớp dịch bị xoá hẳn
 
 Keycloak nhét vai trò vào `realm_access.roles` — một chuỗi JSON lồng. ASP.NET
-Core tìm vai trò ở claim phẳng. Không có `RealmRolesClaimsTransformation` thì
-`RequireRole("owner")` luôn trả 403.
+Core tìm vai trò ở claim phẳng. Vì vậy từng có một
+`RealmRolesClaimsTransformation` dịch giữa đường.
 
-Chỗ nguy hiểm là nếu ai đó "sửa" bằng cách bỏ luôn yêu cầu vai trò, hệ thống sẽ
-chạy mượt mà và trông như đang phân quyền, trong khi nó chưa từng phân quyền.
+Token của Identity.Api ghi vai trò thẳng vào claim `roles` dạng **mảng phẳng**,
+nên lớp dịch đó không còn việc gì và đã bị **xoá hẳn**, không để lại dưới dạng
+mã chết. Một `IClaimsTransformation` không bao giờ tìm thấy claim nào là một
+thứ trông như đang bảo vệ cái gì đó — và lần sau có người đọc mã sẽ tin là nó
+đang bảo vệ thật.
+
+Cái bẫy chuyển sang chỗ khác, nên ghi lại: phần phát token **phải luôn ghi ra
+mảng**, kể cả khi chỉ có một vai trò. Nhiều thư viện tự "gọn hoá" mảng một
+phần tử thành chuỗi; lúc đó bên kiểm đọc được một vai trò tên là `["owner"]`,
+và chủ nhà bị 403 trên chính sổ chi của mình. Có một bài kiểm thử riêng cho
+đúng trường hợp một-vai-trò.
+
+Chỗ nguy hiểm cũ vẫn còn nguyên: nếu ai đó "sửa" một lỗi 403 bằng cách bỏ luôn
+yêu cầu vai trò, hệ thống sẽ chạy mượt mà và trông như đang phân quyền, trong
+khi nó chưa từng phân quyền.
 
 ## Dung sai đồng hồ 30 giây, không phải 5 phút
 
-`ClockSkew` mặc định của .NET là 5 phút. Access token của realm này sống đúng
-5 phút. Nghĩa là mặc định cho phép dùng token đã hết hạn thêm đúng một vòng đời
-nữa — gấp đôi khoảng thời gian một token bị lộ còn dùng được.
+`ClockSkew` mặc định của .NET là 5 phút — dài hơn cả đời access token ở đây.
+Nghĩa là mặc định cho phép dùng token đã hết hạn thêm một quãng dài bằng chính
+vòng đời của nó.
+
+Con số 30 giây được ghim bằng một bài kiểm thử có hai trường hợp: 20 giây sau
+khi hết hạn thì còn qua, 90 giây thì hết cửa. Đã thử trả nó về mặc định 5 phút
+và bài kiểm thử đỏ ngay — nếu không thì nó chỉ là một con số trông có vẻ cẩn
+thận.
 
 ## Kiểm token hai lần
 
@@ -212,3 +351,49 @@ khoá thì không tạo thêm bản ghi, `createdBy` gửi trong JSON thì bị 
 nó dựng lại đúng những container đang chạy sẵn, chạy chậm hơn nhiều, mà vẫn
 kiểm ít hơn script hiện tại. Khi nào cần chạy trên máy dựng tự động thì quay
 lại chuyện này.
+
+
+## Chỗ còn hở — ghi để không ai tưởng là đã xong
+
+Phần này nói về `XayNha.Identity.Api`. Chia làm hai nhóm, vì hai nhóm đó đáng
+lo khác nhau.
+
+### Khai thác được thật
+
+**Không còn đường nào lấy token cho vai trò `service-planning`.** Thời Keycloak
+có client `planning-worker` dùng client credentials. Identity.Api chưa có cơ
+chế tương đương, nên vai trò đó hiện là một dòng trong bảng `roles` mà không ai
+nhận được. Hôm nay chưa hỏng gì — Planning nói chuyện với Expenses qua RabbitMQ
+chứ không qua HTTP — nhưng ngày cần một lệnh gọi máy-sang-máy thì người viết sẽ
+tìm một lối tắt, và lối tắt ở chỗ này nghĩa là một endpoint không kiểm gì cả.
+
+**Một token mở được cả ba service.** Token mang cả ba `aud`, nên quyền tối
+thiểu theo từng service đã mất so với thời Keycloak. Ở app một-gia-chủ thì ba
+service cùng một vòng tin cậy nên chưa phải lỗ thật, nhưng nó sẽ là lỗ thật
+ngay khi có service thứ tư ít được tin hơn.
+
+### Làm chưa chặt
+
+**Đăng ký và khoá tài khoản đều để lộ email nào đã có tài khoản.** Đăng ký
+trùng email trả "Email này đã có tài khoản"; đăng nhập sai năm lần trả 423 chứ
+không phải 401. Giấu cả hai đi thì người dùng thật không hiểu chuyện gì đang
+xảy ra. Đổi lại, dò hàng loạt vẫn đắt: mỗi email tốn năm request và bị giới hạn
+10 lần/phút theo IP.
+
+**Chưa có xác minh email.** `RequireConfirmedAccount = false` vì service này
+chưa nối SMTP. Bật lên mà không có đường gửi thư là khoá cửa rồi vứt chìa.
+Nghĩa là hiện ai cũng đăng ký được bằng một email không phải của mình.
+
+**Chưa có đường đổi mật khẩu và quên mật khẩu.** Keycloak có sẵn hai luồng đó;
+Identity.Api thì chưa. Cùng gốc với mục trên: cả hai cần gửi được email.
+
+**Đường Entra chưa chạy thử lần nào với Microsoft thật**, vì chưa có tenant
+Azure. Phần kiểm thử chỉ chứng minh được rằng khi ba biến môi trường để trống
+thì service chạy bình thường và đường đó tắt hẳn. Luồng tạo tài khoản, liên kết
+`user_logins` và đổi lấy token của app là mã **chưa từng chạy**.
+
+**Endpoint kết thúc đăng nhập Microsoft trả token trong thân JSON của một lần
+điều hướng trình duyệt.** Nó không đặt token lên URL (chỗ token nằm lại trong
+lịch sử trình duyệt và nhật ký proxy), nhưng cũng chưa phải hình dạng dùng được
+cho web thật. Việc nối web là đợt sau, và lúc đó phần này phải thiết kế lại —
+nhiều khả năng là refresh token đặt vào cookie `HttpOnly`.

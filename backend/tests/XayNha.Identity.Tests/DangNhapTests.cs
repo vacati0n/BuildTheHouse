@@ -257,6 +257,106 @@ public sealed class DangNhapTests
                 "người dựng hệ thống phải biết ngay là mình thiếu biến môi trường nào");
     }
 
+    [Theory]
+    [InlineData(null, "mat khau null")]
+    [InlineData("", "mat khau rong")]
+    public async Task Mat_khau_rong_tren_mot_tai_khoan_CO_THAT_thi_tu_choi_chu_khong_sap(
+        string? matKhauRong, string viSao)
+    {
+        // Email phải là của một tài khoản CÓ THẬT, nếu không request dừng lại
+        // ở bước tìm người dùng và chẳng kiểm được gì — chính là cái bẫy mà
+        // phiên bản đầu của bài kiểm thử này đã rơi vào: nó xanh cả khi chốt
+        // đã bị gỡ ra.
+        //
+        // `required` của C# không ngăn được {"matKhau": null}: thuộc tính CÓ
+        // mặt nên bộ đọc JSON cho qua, rồi null đi thẳng vào hàm băm mật khẩu
+        // và thành lỗi 500 — một lỗi 500 là một dòng trong nhật ký lỗi mà
+        // người dò gây ra được tuỳ thích.
+        using var xuong = new XuongApp();
+        using var client = xuong.CreateClient();
+
+        var dangKy = DangKy();
+        await client.PostAsJsonAsync("/identity/dang-ky", dangKy);
+
+        var than = JsonSerializer.Serialize(new { email = dangKy.Email, matKhau = matKhauRong });
+
+        var phanHoi = await client.PostAsync("/identity/dang-nhap",
+            new StringContent(than, System.Text.Encoding.UTF8, "application/json"));
+
+        phanHoi.StatusCode.Should().Be(HttpStatusCode.Unauthorized, viSao);
+    }
+
+    [Theory]
+    [InlineData("""{"email":null,"matKhau":null}""")]
+    [InlineData("""{"email":"","matKhau":""}""")]
+    public async Task Than_request_rong_thi_tu_choi_chu_khong_sap(string than)
+    {
+        using var xuong = new XuongApp();
+        using var client = xuong.CreateClient();
+
+        var phanHoi = await client.PostAsync("/identity/dang-nhap",
+            new StringContent(than, System.Text.Encoding.UTF8, "application/json"));
+
+        phanHoi.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Xin_vai_tro_khong_co_that_thi_tu_choi_ca_yeu_cau()
+    {
+        using var xuong = new XuongApp();
+        using var client = xuong.CreateClient();
+
+        var chuNha = await DocTokenAsync(
+            await client.PostAsJsonAsync("/identity/dang-ky", DangKy()));
+        var nguoiKhac = await DocTokenAsync(
+            await client.PostAsJsonAsync("/identity/dang-ky", DangKy()));
+
+        var id = SubTrongToken(nguoiKhac.AccessToken);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", chuNha.AccessToken);
+
+        // "viewer" hợp lệ, "quan-tri-toi-cao" thì không. Lọc im lặng cái sai
+        // rồi vẫn chạy tiếp là tệ nhất: người gọi tưởng đã gán xong một quyền
+        // chưa từng được gán.
+        var phanHoi = await client.PutAsJsonAsync($"/identity/nguoi-dung/{id}/vai-tro",
+            new DatVaiTroRequest { VaiTro = ["viewer", "quan-tri-toi-cao"] });
+
+        phanHoi.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Và không được gán gì cả — kể cả cái hợp lệ.
+        var hopLe = await client.PutAsJsonAsync($"/identity/nguoi-dung/{id}/vai-tro",
+            new DatVaiTroRequest { VaiTro = ["viewer"] });
+        hopLe.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Doi_vai_tro_thi_refresh_token_cu_het_hieu_luc()
+    {
+        // Hạ quyền một người mà không huỷ refresh token của họ thì họ giữ
+        // nguyên quyền cũ cho tới ngày token hết hạn — tức là việc hạ quyền
+        // không có tác dụng gì trong hai tuần.
+        using var xuong = new XuongApp();
+        using var client = xuong.CreateClient();
+
+        var chuNha = await DocTokenAsync(
+            await client.PostAsJsonAsync("/identity/dang-ky", DangKy()));
+        var nguoiKhac = await DocTokenAsync(
+            await client.PostAsJsonAsync("/identity/dang-ky", DangKy()));
+
+        var id = SubTrongToken(nguoiKhac.AccessToken);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", chuNha.AccessToken);
+
+        await client.PutAsJsonAsync($"/identity/nguoi-dung/{id}/vai-tro",
+            new DatVaiTroRequest { VaiTro = ["viewer"] });
+
+        client.DefaultRequestHeaders.Authorization = null;
+        var lamMoi = await client.PostAsJsonAsync("/identity/lam-moi",
+            new RefreshTokenRequest { RefreshToken = nguoiKhac.RefreshToken });
+
+        lamMoi.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task Jwks_chi_tra_khoa_cong_khai()
     {
@@ -310,6 +410,13 @@ public sealed class DangNhapTests
             await phanHoi.Content.ReadAsStringAsync());
 
         return (await phanHoi.Content.ReadFromJsonAsync<TokenResponse>())!;
+    }
+
+    private static string SubTrongToken(string accessToken)
+    {
+        var json = Base64UrlEncoder.Decode(accessToken.Split('.')[1]);
+        using var tep = JsonDocument.Parse(json);
+        return tep.RootElement.GetProperty("sub").GetString()!;
     }
 
     private static string[] VaiTroTrongToken(string accessToken)
