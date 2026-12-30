@@ -1,20 +1,17 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Tokens;
 
 namespace XayNha.Shared.Security;
 
 public static class AuthenticationExtensions
 {
     /// <summary>
-    /// Bật xác thực JWT dựa trên Keycloak và các chính sách phân quyền dùng
-    /// chung. Mỗi service tự kiểm token của mình, KHÔNG tin rằng gateway đã kiểm
-    /// hộ: gateway chỉ là lớp chặn đầu tiên, còn một container trong cùng mạng
-    /// nội bộ vẫn gọi thẳng vào service được.
+    /// Bật xác thực JWT dựa trên XayNha.Identity.Api và các chính sách phân
+    /// quyền dùng chung. Mỗi service tự kiểm token của mình, KHÔNG tin rằng
+    /// gateway đã kiểm hộ: gateway chỉ là lớp chặn đầu tiên, còn một container
+    /// trong cùng mạng nội bộ vẫn gọi thẳng vào service được.
     /// </summary>
     public static IServiceCollection AddXayNhaAuthentication(
         this IServiceCollection services,
@@ -23,50 +20,25 @@ public static class AuthenticationExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddOptions<KeycloakOptions>()
-            .Bind(configuration.GetSection(KeycloakOptions.SectionName))
+        services.AddOptions<IdentityServiceOptions>()
+            .Bind(configuration.GetSection(IdentityServiceOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();   // sai cấu hình thì chết lúc khởi động, không phải lúc có request
 
-        var keycloak = configuration.GetSection(KeycloakOptions.SectionName)
-            .Get<KeycloakOptions>() ?? new KeycloakOptions();
-
-        services.AddSingleton<IClaimsTransformation, RealmRolesClaimsTransformation>();
+        var identity = configuration.GetSection(IdentityServiceOptions.SectionName)
+            .Get<IdentityServiceOptions>() ?? new IdentityServiceOptions();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
-                options.Authority = keycloak.Authority;
-                options.RequireHttpsMetadata = keycloak.RequireHttpsMetadata;
+                options.Authority = identity.Authority;
+                options.RequireHttpsMetadata = identity.RequireHttpsMetadata;
                 options.MapInboundClaims = false;   // giữ nguyên tên claim gốc của OIDC
 
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    // Người cấp: chặn token của realm khác.
-                    ValidateIssuer = true,
-                    ValidIssuer = keycloak.Authority,
-
-                    // Người nhận: chặn token cấp cho ứng dụng khác dùng nhầm ở đây.
-                    ValidateAudience = true,
-                    ValidAudience = keycloak.Audience,
-
-                    // Chữ ký: khoá công khai lấy từ JWKS của Keycloak.
-                    ValidateIssuerSigningKey = true,
-
-                    // Hạn dùng. ClockSkew mặc định của .NET là 5 PHÚT, dài bằng
-                    // cả đời access token của realm này — tức token hết hạn vẫn
-                    // xài được thêm 5 phút nữa. Siết còn 30 giây.
-                    ValidateLifetime = true,
-                    ClockSkew = TimeSpan.FromSeconds(30),
-                    RequireExpirationTime = true,
-
-                    // Thuật toán: chỉ nhận RS256. Không khoá lại thì token ký
-                    // bằng "alg: none" hay HMAC với khoá đoán được có cửa lọt.
-                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
-
-                    NameClaimType = "preferred_username",
-                    RoleClaimType = "roles",
-                };
+                // Khoá công khai để trống: JwtBearer tự lấy qua JWKS của
+                // Identity.Api. Nhờ vậy xoay khoá ký không phải triển khai lại
+                // ba service.
+                options.TokenValidationParameters = TokenValidation.Tao(identity);
 
                 options.Events = new JwtBearerEvents
                 {
@@ -79,6 +51,23 @@ public static class AuthenticationExtensions
                     },
                 };
             });
+
+        return services.AddXayNhaAuthorization();
+    }
+
+    /// <summary>
+    /// Chỉ đăng ký phần phân quyền, không đụng tới phần xác thực.
+    ///
+    /// Tách ra vì XayNha.Identity.Api không dùng được
+    /// <see cref="AddXayNhaAuthentication"/>: nó là chính cái Authority trong
+    /// đó, nên cấu hình kiểu ấy sẽ bắt nó gọi HTTP về chính mình để lấy khoá
+    /// mà nó đang cầm trong bộ nhớ. Nhưng ba chính sách thì phải giống hệt
+    /// nhau ở cả bốn service — chép tay sang một file nữa là chép thêm một
+    /// chỗ để lệch.
+    /// </summary>
+    public static IServiceCollection AddXayNhaAuthorization(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
 
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder()

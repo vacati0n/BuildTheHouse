@@ -3,11 +3,13 @@
     <Project Path="src/XayNha.Contracts/XayNha.Contracts.csproj" />
     <Project Path="src/XayNha.Expenses.Api/XayNha.Expenses.Api.csproj" />
     <Project Path="src/XayNha.Gateway/XayNha.Gateway.csproj" />
+    <Project Path="src/XayNha.Identity.Api/XayNha.Identity.Api.csproj" />
     <Project Path="src/XayNha.Planning.Api/XayNha.Planning.Api.csproj" />
     <Project Path="src/XayNha.Shared/XayNha.Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/XayNha.Expenses.Tests/XayNha.Expenses.Tests.csproj" />
+    <Project Path="tests/XayNha.Identity.Tests/XayNha.Identity.Tests.csproj" />
     <Project Path="tests/XayNha.Planning.Tests/XayNha.Planning.Tests.csproj" />
   </Folder>
 </Solution>

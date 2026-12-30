@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Chạy ba service trên máy, lấy bí mật từ infra/.env.
+# Chạy bốn service trên máy, lấy bí mật từ infra/.env.
 #
 # Chuỗi kết nối KHÔNG nằm trong appsettings.json vì nó chứa mật khẩu. ASP.NET
 # Core đọc biến môi trường "ConnectionStrings__Ten" thành cấu hình
@@ -20,12 +20,27 @@ urlenc() { python -c "import sys,urllib.parse;print(urllib.parse.quote(sys.argv[
 PG="Host=localhost;Port=5433;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
 export ConnectionStrings__Expenses="${PG};Database=xaynha_expenses"
 export ConnectionStrings__Planning="${PG};Database=xaynha_planning"
+export ConnectionStrings__Identity="${PG};Database=xaynha_identity"
 export ConnectionStrings__RabbitMq="amqp://$(urlenc "$RABBITMQ_USER"):$(urlenc "$RABBITMQ_PASSWORD")@localhost:5672"
 export ASPNETCORE_ENVIRONMENT=Development
 
+# Khoá ký JWT. Không có nó thì Identity.Api cố ý không khởi động — dừng ngay
+# ở đây với một câu đọc được, thay vì để service chết lặng trong .logs/.
+if [ -z "${JWT_PRIVATE_KEY_PEM:-}" ]; then
+  echo "Thieu JWT_PRIVATE_KEY_PEM trong infra/.env — chay: bash infra/sinh-khoa-jwt.sh"
+  exit 1
+fi
+export Jwt__PrivateKeyPem="$JWT_PRIVATE_KEY_PEM"
+
+# Đường Microsoft: để trống cả ba thì tắt hẳn, service vẫn chạy bằng mật khẩu.
+export Entra__TenantId="${ENTRA_TENANT_ID:-}"
+export Entra__ClientId="${ENTRA_CLIENT_ID:-}"
+export Entra__ClientSecret="${ENTRA_CLIENT_SECRET:-}"
+export Entra__Instance="${ENTRA_INSTANCE:-https://login.microsoftonline.com/}"
+
 mkdir -p .logs
 
-# Build MỘT LẦN trước khi chạy. Ba lệnh `dotnet run` song song sẽ cùng build
+# Build MỘT LẦN trước khi chạy. Bốn lệnh `dotnet run` song song sẽ cùng build
 # XayNha.Shared và XayNha.Contracts, rồi tranh nhau ghi vào cùng thư mục obj —
 # lệnh thua cuộc chết với "Cannot open ... .pdb for writing", và service đó
 # lặng lẽ không khởi động.
@@ -44,6 +59,11 @@ start() {
   echo $! > ".logs/$name.pid"
 }
 
+# Identity khởi động TRƯỚC ba cái kia: hai service nghiệp vụ lấy khoá công
+# khai từ nó qua JWKS. Chúng không chết nếu nó chưa sẵn sàng — JwtBearer lấy
+# khoá ở request đầu tiên chứ không phải lúc khởi động — nhưng request đầu
+# tiên sẽ hỏng, và đó là thứ người ta mất nửa tiếng để hiểu.
+start identity src/XayNha.Identity.Api 8003
 start expenses src/XayNha.Expenses.Api 8001
 start planning src/XayNha.Planning.Api 8002
 start gateway  src/XayNha.Gateway      8000

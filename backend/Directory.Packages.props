@@ -13,6 +13,8 @@
 
   <ItemGroup Label="Nền tảng ASP.NET Core / EF Core">
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
@@ -63,6 +65,21 @@
   </ItemGroup>
 
   <ItemGroup Label="Kiểm thử">
+    <!--
+      Hai gói dưới đây CHỈ dành cho dự án kiểm thử của service xác thực.
+
+      Mvc.Testing dựng cả ứng dụng trong bộ nhớ và gọi nó qua HTTP thật —
+      phần xác thực có quá nhiều thứ chỉ xảy ra trong đường ống thật (thứ tự
+      middleware, chính sách dự phòng, cookie) nên kiểm bằng cách gọi thẳng
+      hàm là kiểm một thứ khác.
+
+      Sqlite chạy trong bộ nhớ nhưng VẪN là cơ sở dữ liệu quan hệ thật: nó ép
+      chỉ mục duy nhất và ràng buộc khoá ngoại. Provider InMemory của EF Core
+      thì không — và bài kiểm thử phát hiện tái dụng refresh token lại dựa
+      đúng vào chỉ mục duy nhất trên cột băm.
+    -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
