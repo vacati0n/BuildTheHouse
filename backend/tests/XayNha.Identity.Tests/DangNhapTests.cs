@@ -3,6 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using XayNha.Identity.Api.Api;
 using XayNha.Shared.Security;
@@ -181,13 +184,35 @@ public sealed class DangNhapTests
     [Fact]
     public async Task Khong_co_token_thi_khong_vao_duoc()
     {
-        // Chính sách dự phòng của dự án là chặn hết; mở ra phải cố ý. Bài này
-        // giữ cho ai đó không vô tình gỡ SetFallbackPolicy.
         using var xuong = new XuongApp();
         using var client = xuong.CreateClient();
 
         var phanHoi = await client.GetAsync("/identity/toi");
         phanHoi.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Endpoint_quen_khai_quyen_thi_van_bi_chan()
+    {
+        // Bài trên KHÔNG kiểm chính sách dự phòng, dù trông như có: /identity/toi
+        // tự khai RequireAuthorization nên nó vẫn 401 kể cả khi
+        // SetFallbackPolicy bị gỡ. Đã thử gỡ ra và bài đó vẫn xanh.
+        //
+        // Chính sách dự phòng là thứ bảo vệ endpoint mà người viết QUÊN khai
+        // quyền — tức là endpoint chưa tồn tại. Không dựng sẵn được một
+        // endpoint như vậy để gọi, nên hỏi thẳng tầng phân quyền xem nó đang
+        // cầm chính sách gì.
+        using var xuong = new XuongApp();
+        _ = xuong.CreateClient();   // buộc host khởi động
+
+        var nhaCungCap = xuong.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        var duPhong = await nhaCungCap.GetFallbackPolicyAsync();
+
+        duPhong.Should().NotBeNull(
+            "không có chính sách dự phòng thì một endpoint quên khai quyền là một endpoint mở toang");
+
+        duPhong!.Requirements.Should().ContainSingle()
+            .Which.Should().BeOfType<DenyAnonymousAuthorizationRequirement>();
     }
 
     [Fact]
