@@ -64,6 +64,12 @@ public sealed class RefreshTokenTests : IDisposable
         // Token mới dùng được.
         var lan2 = await _bo.DoiAsync(lan1.TokenMoi!);
         lan2.ThanhCong.Should().BeTrue();
+
+        // Và token ĐẦU TIÊN phải chết hẳn. Không có dòng này thì "xoay vòng"
+        // chỉ là phát thêm token: token cũ vẫn sống song song, và một bản sao
+        // bị đánh cắp dùng được tới tận ngày hết hạn.
+        var dungLaiCaiCu = await _bo.DoiAsync(token1);
+        dungLaiCaiCu.ThanhCong.Should().BeFalse();
     }
 
     [Fact]
