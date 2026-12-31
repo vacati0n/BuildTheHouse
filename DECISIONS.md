@@ -1929,3 +1929,81 @@ Chốt chống xanh giả: `E2E_IDENTITY_BAT_BUOC=1` chỉ đặt trong CI. Có 
 global setup **dừng hẳn** khi nhóm Identity không chạy được, thay vì tự bỏ qua
 rồi báo xanh. Trên máy lập trình biến này không đặt, vì ở đó thiếu backend là
 chuyện thường và một bài đỏ vì chưa chạy Docker sẽ bị học cách phớt lờ.
+
+## Đổi mật khẩu chủ nhà sau khi nó lọt ra ngoài (2026-12-31)
+
+### Vì sao phải đổi
+
+Trong lúc dọn sau đợt chuyển sang Identity, `tests/e2e/.keycloak-ready.json`
+bị đọc ra để xem nó còn dùng được không. File đó ghi `ownerPassword` và
+`viewerPassword` ở **dạng rõ**, nên cả hai giá trị lọt vào một nơi không xoá
+được. Mật khẩu chưa bao giờ vào git, nhưng "chưa vào git" không phải là
+"chưa lộ".
+
+Đổi **cả hai**, không chỉ của chủ nhà: chúng nằm cùng một file và lộ cùng một
+lúc. Đổi một cái rồi bảo xong là tự lừa mình.
+
+### Đổi bằng cách nào — và vì sao phải xoá tài khoản
+
+Identity **chưa có endpoint đổi mật khẩu** (cũng chưa có quên mật khẩu). Ba
+đường khả dĩ:
+
+1. Viết thẳng hash PBKDF2 vào cột `PasswordHash` — phải tự dựng đúng định dạng
+   Identity v3. Sai một byte thì tài khoản chết mà không ai biết vì sao.
+2. Thêm endpoint đổi mật khẩu — đúng về lâu dài, nhưng là một tính năng mới,
+   không phải việc của một lần vá rò rỉ.
+3. **Xoá tài khoản rồi đăng ký lại** — đã chọn.
+
+Chọn (3) vì database `xaynha_identity` **không giữ gì ngoài danh tính**: sổ
+chi, dự án, hạng mục đều nằm ở `xaynha_web`. Đã kiểm trước khi xoá:
+`Account` và `Membership` bên web đều **rỗng**, nên không có liên kết nào đứt.
+`user_logins` cũng rỗng — chưa ai nối tài khoản Microsoft.
+
+### Thứ tự xoá và đăng ký lại — chỗ dễ sai nhất
+
+Vai trò chủ nhà do luật **"tài khoản đầu tiên của hệ thống"** cấp
+(`GanVaiTroBanDauAsync`, điều kiện `Users.Count() == 1`). Nên phải:
+
+1. Xoá **cả hai** tài khoản (xoá mỗi chủ nhà thì người xem thành "đầu tiên").
+2. Đăng ký `chunha@xaynha.local` **trước** → nhận `owner`.
+3. Đăng ký `khach@xaynha.local` → không có vai trò nào.
+4. Chủ nhà gọi `PUT /identity/nguoi-dung/{id}/vai-tro` cấp `viewer`.
+5. Người xem **đăng nhập lại**: token phát trước đó chưa mang vai trò.
+
+Đăng ký ngược thứ tự thì người xem chiếm mất suất chủ nhà, và không có đường
+nào sửa trong app — triệu chứng là "đăng nhập xong bị đá về /login".
+
+### Đã kiểm những gì
+
+| Kiểm | Kết quả |
+|---|---|
+| Mật khẩu **cũ** gọi `/identity/dang-nhap` | **401** — đã chết |
+| Mật khẩu mới, token qua gateway `/api/expenses` | 200 |
+| Vai trò trong token chủ nhà | `["owner"]` |
+| Vai trò người xem sau khi cấp và đăng nhập lại | `["viewer"]` |
+| `npx playwright test --project=identity --project=identity-hong` | **18 xanh** |
+| Sổ chi sau khi xoá tài khoản | 134 khoản, còn nguyên |
+
+Một lần sai mật khẩu (lúc thử mật khẩu cũ) có ghi vào `AccessFailedCount`; đã
+đặt lại về 0 để chủ nhà vào với đủ 5 lượt.
+
+### Mật khẩu mới sinh thế nào
+
+24 ký tự, đủ bốn nhóm (hoa, thường, số, ký tự đặc biệt) — vượt xa chính sách
+12 ký tự trong `Program.cs`. Bảng ký tự **bỏ hẳn** `" ' ` $ \ #`: những ký tự
+đó làm vỡ cú pháp shell, heredoc, hoặc bị `docker compose` hiểu nhầm là chú
+thích giữa dòng. Một mật khẩu đúng chính sách mà làm container không khởi
+động nổi thì vẫn là một mật khẩu hỏng.
+
+### Chỗ còn hở: Keycloak vẫn giữ mật khẩu cũ
+
+Container `xaynha-keycloak` vẫn chạy, và tài khoản `chunha` trong đó **vẫn
+dùng mật khẩu cũ đã lộ**. Keycloak đã rời khỏi đường chạy của cả web lẫn
+backend nên không ai gọi tới nó, và cổng 8080 chỉ mở ra `127.0.0.1` — nhưng
+đó vẫn là một dịch vụ đang sống nhận một mật khẩu nằm trong lịch sử trò
+chuyện.
+
+Hai đường dọn: **dừng container** (dữ liệu nằm ở database `keycloak` nên
+dừng không mất gì, bật lại bằng `docker compose up -d keycloak`), hoặc chạy
+lại `setup-dev-secrets.sh` với `--force-recreate` để nó nhận biến môi trường
+mới. Chưa làm — chờ quyết định.
