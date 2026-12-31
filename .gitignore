@@ -26,7 +26,11 @@ test-results/
 playwright-report/
 .playwright/
 coverage/
-tests/e2e/.identity-ready.json
+# Bộ e2e ghi mật khẩu tài khoản thử ra đây ở dạng rõ. Chặn theo MẪU chứ
+# không theo một tên: ngày đổi nhà cung cấp danh tính, tên file đổi theo, và
+# dòng cũ thôi che file cũ — file cũ vẫn nằm trên đĩa, giờ không ai che. Đã
+# suýt xảy ra ngày 2026-12-31 khi .keycloak-ready.json thành untracked.
+tests/e2e/.*-ready.json
 
 backend/.logs/
 
