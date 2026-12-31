@@ -55,7 +55,7 @@ let invites: typeof import("@/lib/invites");
 let projects: typeof import("@/lib/projects");
 let actions: typeof import("@/lib/actions/projects");
 
-const ISSUER = "keycloak";
+const ISSUER = "http://localhost:8003";
 
 /** Hai nhà, bốn người. */
 let nhaA = "";
@@ -69,7 +69,7 @@ beforeAll(async () => {
 
   // Đặt biến môi trường TRƯỚC khi nạp lib/db: client gắn vào url lúc import.
   process.env.DATABASE_URL = url;
-  process.env.KEYCLOAK_ISSUER = ISSUER;
+  process.env.IDENTITY_URL = ISSUER;
   process.env.AUTH_SECRET = "bi-mat-du-dai-cho-bai-kiem-nay";
 
   const { PrismaClient } = await import("@prisma/client");
@@ -86,7 +86,7 @@ beforeAll(async () => {
   taiKhoanA = await dungNguoi("gia-chu-a", "owner", nhaA, "OWNER");
   taiKhoanB = await dungNguoi("gia-chu-b", "owner", nhaB, "OWNER");
   taiKhoanXem = await dungNguoi("nguoi-xem", "viewer", nhaA, "VIEWER");
-  // Người lạ: có phiên Keycloak thật, vai trò realm thật, nhưng KHÔNG có
+  // Người lạ: có phiên Identity thật, vai trò realm thật, nhưng KHÔNG có
   // `Membership` ở đâu cả. Đây là tài khoản của bài số 5.
   await dungPhien("nguoi-la", "owner");
 }, 180_000);

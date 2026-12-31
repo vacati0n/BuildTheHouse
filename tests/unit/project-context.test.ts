@@ -27,14 +27,14 @@ let nhaA = "";
 let nhaB = "";
 let taiKhoanA = "";
 
-const ISSUER = "keycloak";
+const ISSUER = "http://localhost:8003";
 
 beforeAll(async () => {
   const url = dungSchema(SCHEMA);
 
   // Đặt DATABASE_URL TRƯỚC khi nạp lib/db: client gắn vào url lúc import.
   process.env.DATABASE_URL = url;
-  process.env.KEYCLOAK_ISSUER = ISSUER;
+  process.env.IDENTITY_URL = ISSUER;
   const { PrismaClient } = await import("@prisma/client");
   db = new PrismaClient({ datasources: { db: { url } } });
   ({ resolveProject } = await import("@/lib/auth"));
@@ -99,7 +99,7 @@ describe("Cookie chỉ là một LỜI ĐỀ NGHỊ, Membership mới là câu t
 });
 
 describe("Hai cổng, qua cả hai mới vào được", () => {
-  it("Keycloak nói owner nhưng Membership nói VIEWER → chỉ xem", async () => {
+  it("Token nói owner nhưng Membership nói VIEWER → chỉ xem", async () => {
     await db.membership.updateMany({
       where: { accountId: taiKhoanA, projectId: nhaA },
       data: { role: "VIEWER" },
@@ -108,7 +108,7 @@ describe("Hai cổng, qua cả hai mới vào được", () => {
     expect(open).toEqual({ projectId: nhaA, role: "viewer" });
   });
 
-  it("Membership nói OWNER nhưng Keycloak nói viewer → vẫn chỉ xem", async () => {
+  it("Membership nói OWNER nhưng token nói viewer → vẫn chỉ xem", async () => {
     await db.membership.updateMany({
       where: { accountId: taiKhoanA, projectId: nhaA },
       data: { role: "OWNER" },
@@ -135,7 +135,7 @@ describe("Người lạ", () => {
     expect(await resolveProject("owner", "sid-9", "nguoi-la", undefined)).toBeNull();
   });
 
-  it("phiên Keycloak thiếu tên người dùng thì không dựng được danh tính", async () => {
+  it("phiên Identity thiếu tên người dùng thì không dựng được danh tính", async () => {
     expect(await resolveProject("owner", "sid-9", undefined, undefined)).toBeNull();
   });
 
@@ -143,11 +143,11 @@ describe("Người lạ", () => {
     // Account khoá theo (issuer, subject) chứ không theo mình `subject`.
     const khac = await resolveProject("owner", "sid-1", "gia-chu-a", nhaA);
     expect(khac?.projectId).toBe(nhaA);
-    process.env.KEYCLOAK_ISSUER = "entra-gia-dinh";
+    process.env.IDENTITY_URL = "entra-gia-dinh";
     try {
       expect(await resolveProject("owner", "sid-1", "gia-chu-a", nhaA)).toBeNull();
     } finally {
-      process.env.KEYCLOAK_ISSUER = ISSUER;
+      process.env.IDENTITY_URL = ISSUER;
     }
   });
 });

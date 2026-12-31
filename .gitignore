@@ -26,7 +26,7 @@ test-results/
 playwright-report/
 .playwright/
 coverage/
-tests/e2e/.keycloak-ready.json
+tests/e2e/.identity-ready.json
 
 backend/.logs/
 

@@ -1,13 +1,28 @@
 import { defineConfig, devices } from "@playwright/test";
-import { KC_BASE, KC_DB_URL, KC_PORT } from "./tests/e2e/keycloak-env";
+import {
+  CUA_SAU_PASSWORD,
+  HONG_BASE,
+  HONG_DB_URL,
+  HONG_IDENTITY_URL,
+  HONG_PORT,
+  ID_BASE,
+  ID_DB_URL,
+  ID_PORT,
+} from "./tests/e2e/identity-env";
 import { E2E_SCHEMA, EMPTY_SCHEMA } from "./tests/e2e/schemas";
 import { urlCuaSchema } from "./tests/pg-schema";
 
 /**
- * E2E cho 7 kịch bản ở mục 9.
+ * E2E cho 7 kịch bản ở mục 9, cộng ba nhóm riêng.
  *
  * Chạy trên một schema riêng (`e2e`) trong database kiểm thử và một cổng riêng
  * (3100), để không bao giờ đụng vào dữ liệu đang dùng ở `npm run dev`.
+ *
+ * Bốn máy chủ, bốn cấu hình xác thực khác nhau — đó là cả điểm của chúng:
+ *   3100  Identity TẮT, có OWNER_PASSWORD   — 7 kịch bản chính
+ *   3101  như trên, database trống          — màn hình lúc chưa có dữ liệu
+ *   3102  Identity BẬT và sống              — luồng đăng nhập thật
+ *   3103  Identity BẬT nhưng chết           — cửa sau OWNER_PASSWORD
  */
 
 const PORT = 3100;
@@ -22,11 +37,11 @@ const AUTH = {
   OWNER_PASSWORD: "e2e-mat-khau",
   AUTH_SECRET: "e2e-secret-chi-dung-cho-kiem-thu-0123456789",
   NODE_ENV: "production",
-  // Tắt Keycloak tường minh. Không có hai dòng này thì máy chủ kiểm thử đọc
-  // .env của máy lập trình, thấy KEYCLOAK_ISSUER, và trang đăng nhập đổi sang
-  // nút Keycloak — toàn bộ e2e hỏng vì không tìm thấy ô mật khẩu. Kiểm thử
-  // phải tự quyết định môi trường của nó, không phụ thuộc máy ai đang chạy.
-  KEYCLOAK_ISSUER: "",
+  // Tắt Identity tường minh. Không có hai dòng này thì máy chủ kiểm thử đọc
+  // .env của máy lập trình, thấy IDENTITY_URL, và trang đăng nhập mọc thêm ô
+  // email — toàn bộ e2e hỏng vì form không còn giống cái nó mong đợi. Kiểm
+  // thử phải tự quyết định môi trường của nó, không phụ thuộc máy ai đang chạy.
+  IDENTITY_URL: "",
   BACKEND_URL: "",
 };
 
@@ -51,7 +66,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: ["**/empty.spec.ts", "**/keycloak.spec.ts"],
+      testIgnore: ["**/empty.spec.ts", "**/identity.spec.ts", "**/identity-hong.spec.ts"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
@@ -61,11 +76,22 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${EMPTY_PORT}` },
     },
     {
-      // Luồng Keycloak: máy chủ riêng, database riêng, và BẬT OIDC — ngược hẳn
-      // với hai dự án trên. Tự bỏ qua khi không có Keycloak chạy.
-      name: "keycloak",
-      testMatch: "**/keycloak.spec.ts",
-      use: { ...devices["Desktop Chrome"], baseURL: KC_BASE },
+      // Luồng Identity: máy chủ riêng, database riêng, và BẬT xác thực —
+      // ngược hẳn với hai dự án trên. Tự bỏ qua khi Identity không chạy.
+      name: "identity",
+      testMatch: "**/identity.spec.ts",
+      // Rộng hơn 60 giây mặc định: Identity chặn 10 lần đăng nhập mỗi phút
+      // cho mỗi IP, nên bộ kiểm tự ghìm mình lại và vài bài phải chờ cửa sổ
+      // tần suất trôi qua. Xem `choPhepGoiCuaDangNhap` trong identity-env.ts.
+      timeout: 150_000,
+      use: { ...devices["Desktop Chrome"], baseURL: ID_BASE },
+    },
+    {
+      // Identity được khai báo nhưng KHÔNG chạy — nhóm kiểm cửa sau
+      // OWNER_PASSWORD. Không cần backend, nên KHÔNG BAO GIỜ tự bỏ qua.
+      name: "identity-hong",
+      testMatch: "**/identity-hong.spec.ts",
+      use: { ...devices["Desktop Chrome"], baseURL: HONG_BASE },
     },
   ],
 
@@ -86,21 +112,41 @@ export default defineConfig({
       env: { DATABASE_URL: EMPTY_DB_URL, ...AUTH, ...DIST },
     },
     {
-      command: `npm run start -- --port ${KC_PORT}`,
-      url: `${KC_BASE}/login`,
+      command: `npm run start -- --port ${ID_PORT}`,
+      url: `${ID_BASE}/login`,
       reuseExistingServer: false,
       timeout: 240_000,
       env: {
         ...DIST,
-        DATABASE_URL: KC_DB_URL,
+        DATABASE_URL: ID_DB_URL,
         AUTH_SECRET: AUTH.AUTH_SECRET,
         NODE_ENV: AUTH.NODE_ENV,
-        // Không đặt OWNER_PASSWORD: máy chủ này chỉ có một cửa vào là Keycloak.
-        // Để trống luôn là cách kiểm luôn rằng cửa kia đã đóng thật.
-        APP_URL: KC_BASE,
-        KEYCLOAK_ISSUER: "http://localhost:8080/realms/xaynha",
-        KEYCLOAK_CLIENT_ID: "xaynha-web",
+        // CÓ đặt OWNER_PASSWORD, ngược với thời Keycloak. Không phải để dùng:
+        // cửa sau chỉ được phép mở khi Identity không gọi tới được, nên phải
+        // có một chỗ Identity CÒN SỐNG để kiểm rằng ở đó nó đóng. Bỏ trống
+        // thì "cửa sau đóng" là chuyện hiển nhiên và chẳng kiểm được gì.
+        OWNER_PASSWORD: CUA_SAU_PASSWORD,
+        APP_URL: ID_BASE,
+        IDENTITY_URL: "http://localhost:8003",
         BACKEND_URL: "http://localhost:8000",
+      },
+    },
+    {
+      // Identity khai báo nhưng chết hẳn. Máy chủ này không phụ thuộc gì
+      // ngoài Postgres, nên nhóm kiểm cửa sau chạy được ở mọi nơi.
+      command: `npm run start -- --port ${HONG_PORT}`,
+      url: `${HONG_BASE}/login`,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      env: {
+        ...DIST,
+        DATABASE_URL: HONG_DB_URL,
+        AUTH_SECRET: AUTH.AUTH_SECRET,
+        NODE_ENV: AUTH.NODE_ENV,
+        OWNER_PASSWORD: CUA_SAU_PASSWORD,
+        APP_URL: HONG_BASE,
+        IDENTITY_URL: HONG_IDENTITY_URL,
+        BACKEND_URL: "",
       },
     },
   ],
