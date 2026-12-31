@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/audit";
 import { nfc, nfcOrNull } from "@/lib/text";
 import { keyphrases } from "@/lib/keywords";
 import { ownerAction, revalidateAll, type ActionResult } from "./shared";
+import { lienKetKhiSua, locTheoHangMuc, suyRaLienKet, type TraCuuLienKet } from "./lien-ket-moc";
 
 const AmountSchema = z
   .union([z.string(), z.number(), z.null()])
@@ -69,9 +70,39 @@ async function learnKeywords(description: string, itemId: string): Promise<void>
   }
 }
 
+/**
+ * Tra cứu thật, chạy trên Prisma đã chốt sẵn dự án (`lib/db.ts`), nên không
+ * bao giờ nhìn sang dự án của gia chủ khác.
+ *
+ * Bỏ qua hợp đồng đã vỡ: gắn tiền mới vào mốc của một hợp đồng bỏ trốn sẽ
+ * **làm phình số thất thoát**, mà tiền mua gỗ làm lại thì đâu phải tiền trả
+ * cho kẻ đã bỏ trốn.
+ *
+ * `take: 2` là đủ: chỉ cần biết "đúng một" hay "nhiều hơn một".
+ */
+const TRA_CUU_THAT: TraCuuLienKet = {
+  async mocTheoHangMuc(itemId) {
+    const rows = await prisma.milestone.findMany({
+      where: locTheoHangMuc(itemId),
+      select: { id: true },
+      take: 2,
+    });
+    return rows.map((r) => r.id);
+  },
+  async phatSinhTheoHangMuc(itemId) {
+    const rows = await prisma.variation.findMany({
+      where: locTheoHangMuc(itemId),
+      select: { id: true },
+      take: 2,
+    });
+    return rows.map((r) => r.id);
+  },
+};
+
 export async function createExpense(raw: ExpenseInputShape): Promise<ActionResult<{ id: string }>> {
   return ownerAction(async () => {
     const data = normalize(ExpenseInput.parse(raw));
+    const lienKet = await suyRaLienKet(TRA_CUU_THAT, data);
     const created = await prisma.expense.create({
       data: {
         itemId: data.itemId,
@@ -83,8 +114,8 @@ export async function createExpense(raw: ExpenseInputShape): Promise<ActionResul
         isDeposit: data.isDeposit,
         isEstimate: data.isEstimate,
         kind: data.kind,
-        milestoneId: data.milestoneId ?? null,
-        variationId: data.variationId ?? null,
+        milestoneId: lienKet?.milestoneId ?? data.milestoneId ?? null,
+        variationId: lienKet?.variationId ?? data.variationId ?? null,
         planLineId: data.planLineId ?? null,
         note: data.note ?? null,
       },
@@ -121,9 +152,10 @@ export async function updateExpense(raw: ExpenseInputShape): Promise<ActionResul
         isDeposit: data.isDeposit,
         isEstimate: data.isEstimate,
         kind: data.kind,
-        milestoneId: data.milestoneId ?? null,
-        variationId: data.variationId ?? null,
-        planLineId: data.planLineId ?? null,
+        // KHÔNG `?? null` ở ba khoá liên kết: form sửa khoản chi không có ô
+        // nào cho chúng, nên `?? null` biến mỗi lần sửa diễn giải thành một
+        // lần xoá liên kết mốc. Xem `lien-ket-moc.ts`.
+        ...lienKetKhiSua(data),
         note: data.note ?? null,
       },
     });
