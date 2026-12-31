@@ -2133,6 +2133,18 @@ thêm dòng thứ hai và cộng nguyên 13.740.000 vào công nợ.
 Kịch bản 1 nay khẳng định điều đó bằng con số: công nợ chỉ được nhúc nhích
 đúng phần **chênh** 735.000 đ. Thêm dòng mới thay vì điền giá là bài đỏ.
 
+Việc đó làm lộ ra hai chỗ mục trong chính bộ kiểm, cả hai đều có từ trước:
+
+- **Kịch bản 3 sống nhờ thứ kịch bản 1 bỏ lại.** Nó cần một dòng tạm tính của
+  nhà sơn, mà dòng ấy chỉ tồn tại vì kịch bản 1 không đụng tới. Cả bộ dùng
+  chung một database và chạy tuần tự, nên một kịch bản đổi hành vi là kịch bản
+  sau mất chỗ dựa. Nay kịch bản 3 tự dựng lại dòng tạm tính nó cần.
+- **`getByText("Tạm tính")` bắt nhầm.** Playwright so chuỗi không phân biệt hoa
+  thường, nên nó khớp cả nhãn của app lẫn mấy chữ "TẠM TÍNH" trong diễn giải
+  chủ nhà tự gõ. Phép kiểm "không còn dòng tạm tính nào" thật ra đang hỏi
+  "diễn giải có chứa chữ đó không" — xanh hay đỏ vì lý do chẳng liên quan.
+  Thêm `exact: true` để nó hỏi đúng cái nó định hỏi.
+
 ### Lỗi 3 — ô chọn hạng mục dừng ở 7.5, không có 7.7
 
 `ItemPicker` cắt danh sách bằng `items.slice(0, 60)` khi chưa gõ gì. Sổ thật

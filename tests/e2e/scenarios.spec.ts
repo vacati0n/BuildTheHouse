@@ -60,7 +60,13 @@ test("1 — dán 9 dòng vào Nhập nhanh, xem trước rồi lưu, Đã chi t�
   // dán là SỐ CHỐT của chính nó, nên app phải đề nghị điền giá chứ không thêm
   // dòng thứ hai (REQUIREMENTS mục 5.6). Đây là lỗi chủ nhà gặp 2026-12-31
   // với "Thiên Phát – đợt 8", gặp lại y hệt trên dữ liệu seed.
-  await expect(dialog.getByText(/Điền giá cho: Sơn chống thấm.*TẠM TÍNH/)).toBeVisible();
+  const oChonDienGia = dialog.getByLabel("Dòng này điền giá cho khoản đang treo");
+  await expect(oChonDienGia).toBeVisible();
+  // Chữ nằm trong <option>, mà option thì Playwright coi là ẩn — nên xem
+  // option đang được chọn, không hỏi nó có hiện trên màn hình không.
+  await expect(oChonDienGia.locator("option:checked")).toHaveText(
+    /Điền giá cho: Sơn chống thấm.*TẠM TÍNH/,
+  );
   await expect(dialog.getByText(/1 điền giá cho khoản cũ/)).toBeVisible();
 
   await dialog.getByRole("button", { name: /^Lưu 8 khoản mới \+ 1 điền giá$/ }).click();
@@ -117,10 +123,25 @@ async function pendingCount(page: import("@playwright/test").Page): Promise<numb
 test("3 — chốt sổ nhà cung cấp sơn 62tr: dòng tạm tính bị thay, còn nợ = 62tr − đã trả", async ({
   page,
 }) => {
+  // Kịch bản 1 đã dùng mất dòng tạm tính của nhà sơn: nó dán đúng số chốt nên
+  // app điền giá vào đó (mục 5.6). Nên kịch bản này tự dựng lại cái nó cần,
+  // thay vì sống nhờ thứ kịch bản khác bỏ lại.
+  await page.goto("/expenses");
+  const dong = page.getByRole("row").filter({ hasText: "TẠM TÍNH" }).first();
+  await expect(dong).toBeVisible();
+  await dong.click();
+  const formSua = page.getByRole("dialog");
+  await formSua.getByLabel("Số tiền").fill("13005000");
+  await formSua.getByLabel("Tạm tính").check();
+  await formSua.getByRole("button", { name: /^Lưu$/ }).click();
+  await expect(formSua).toBeHidden();
+
   await page.goto("/debts");
   const card = page.locator(".card").filter({ hasText: "Cửa hàng sơn" }).first();
   await expect(card).toBeVisible();
-  await expect(card.getByText("Tạm tính").first()).toBeVisible();
+  // `exact` vì chính diễn giải cũng chứa chữ "TẠM TÍNH" — không có nó thì phép
+  // kiểm bắt nhầm đoạn chữ của chủ nhà và tưởng là nhãn của app.
+  await expect(card.getByText("Tạm tính", { exact: true }).first()).toBeVisible();
 
   const paid = parseVnd(await card.getByText("Đã trả").locator("..").innerText());
 
@@ -133,7 +154,7 @@ test("3 — chốt sổ nhà cung cấp sơn 62tr: dòng tạm tính bị thay, 
   const after = page.locator(".card").filter({ hasText: "Cửa hàng sơn" }).first();
   await expect(after.getByText("Chốt sổ Cửa hàng sơn")).toBeVisible({ timeout: 20_000 });
   // Dòng tạm tính được THAY, không cộng thêm.
-  await expect(after.getByText("Tạm tính")).toHaveCount(0);
+  await expect(after.getByText("Tạm tính", { exact: true })).toHaveCount(0);
 
   const owed = parseVnd(await after.getByText("Còn nợ").locator("..").innerText());
   expect(owed).toBe(62_000_000n - paid);
