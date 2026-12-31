@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { matches } from "@/lib/text";
 import type { ItemRef } from "@/lib/dto";
+import { locHangMuc } from "@/lib/loc-hang-muc";
 import { cn } from "@/lib/cn";
 
 /** Ô chọn hạng mục có tìm kiếm không dấu — dùng lại ở nhiều màn hình. */
@@ -25,12 +25,7 @@ export function ItemPicker({
   const [query, setQuery] = useState("");
   const selected = items.find((i) => i.id === value) ?? null;
 
-  const filtered = useMemo(() => {
-    if (!query.trim()) return items.slice(0, 60);
-    return items
-      .filter((i) => matches(`${i.code} ${i.name} ${i.groupName}`, query))
-      .slice(0, 60);
-  }, [items, query]);
+  const { hien: filtered, biCat } = useMemo(() => locHangMuc(items, query), [items, query]);
 
   return (
     <div className="relative">
@@ -87,6 +82,11 @@ export function ItemPicker({
                 ))
               )}
             </ul>
+            {biCat > 0 ? (
+              <p className="border-t border-border px-3 py-2 text-xs text-muted">
+                Còn {biCat} mục nữa — gõ để tìm.
+              </p>
+            ) : null}
           </div>
         </>
       ) : null}

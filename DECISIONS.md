@@ -2032,3 +2032,138 @@ email, đặt lại mật khẩu), mà Identity chưa có hai luồng đó. Gi�
 vì ngày Identity có email thì cần ngay và nó gần như không tốn gì — nhưng đã
 sửa chú thích trong `docker-compose.yml`, vì một chú thích nói nó "nhận mọi
 thư Keycloak gửi" giờ là sai, và chú thích sai tệ hơn không có chú thích.
+
+## Ba lỗi chủ nhà báo cùng một buổi (2026-12-31)
+
+Ba lỗi khác nhau, nhưng cùng một hình dạng: **tiền vào sổ rồi mà không về
+đúng chỗ, và màn hình không nói gì cả.** Cái nguy không phải app báo sai — là
+app báo một con số trông hoàn toàn bình thường.
+
+### Lỗi 1 — nhập tạm ứng giai đoạn 10, dashboard không nhúc nhích
+
+Chủ nhà nhập "tạm ứng nhà thầu giai đoạn 10 – 161 tr". Hạng mục đúng (2.10),
+nhà thầu đúng. Dashboard vẫn 1,58 tỷ / 87%, vẫn "Đợt tiếp theo: Tạm ứng giai
+đoạn 10".
+
+**Nguyên nhân.** Hợp đồng trong app có hai kiểu, và chúng nhận tiền theo hai
+luật khác nhau:
+
+| Kiểu | Nhận khoản chi khi |
+|---|---|
+| Gắn thẳng một hạng mục (`Contract.itemId`) | khoản chi cùng hạng mục |
+| Gắn một nhóm (`Contract.groupId`) | **chỉ** khi có `milestoneId`, `variationId`, hoặc dòng phân bổ |
+
+HĐ trọn gói là hợp đồng cấp nhóm. Luật thứ hai cố ý — `amountTowardsContract()`
+có chú thích "để không tính trùng" — nhưng **bốn trong năm đường ghi khoản chi
+không có ô chọn mốc**: nhập nhanh, form sổ chi, đọc ảnh chuyển khoản, trợ lý.
+Chỉ trang hợp đồng mới gắn được.
+
+Nên 161 triệu nằm trong sổ mà **không thuộc về đâu cả**. Bằng chứng nằm ngay
+trong ảnh chủ nhà gửi: cùng màn hình, cùng lúc, khoản 55 tr nhập cho HĐ nội
+thất lên số ngay (110 tr / 74%) vì hợp đồng đó gắn thẳng hạng mục.
+
+**Vá.** `lib/actions/lien-ket-moc.ts`: khi tạo khoản chi mà không có liên kết
+nào, nếu hạng mục ứng với **đúng một** mốc (hoặc đúng một phát sinh) thì tự
+gắn. Mốc ↔ hạng mục trong sổ thật là 1–1, nên đây là suy ra, không phải đoán.
+
+Ba chốt, mỗi chốt một bài kiểm:
+- Hai mốc trở lên → **để trống**. Ghi vào nhầm đợt tệ hơn chưa gắn.
+- Người dùng đã chỉ rõ mốc → **không ghi đè**.
+- Mốc của hợp đồng **vỡ** → **không nhận**. Tiền mua gỗ làm lại không phải
+  tiền trả cho kẻ đã bỏ trốn; gắn vào đó là làm phình số thất thoát.
+
+Điều kiện lọc viết một lần (`locTheoHangMuc()`) cho cả mã thật lẫn bài kiểm:
+bài kiểm chép lại điều kiện là bài kiểm đang kiểm bản chép của chính nó.
+
+### Lỗi 1b — sửa diễn giải là mất liên kết mốc
+
+Tìm thấy trong lúc vá lỗi 1, **chưa ai báo, và nặng hơn**.
+
+`updateExpense` ghi `milestoneId: data.milestoneId ?? null`. Form sửa khoản
+chi ở `/expenses` **không có ba ô** `milestoneId`, `variationId`, `planLineId`
+nên không gửi chúng. Kết quả: sửa một chữ trong diễn giải của một khoản thanh
+toán mốc là liên kết mốc biến mất, lặng lẽ, và tiền rời khỏi hợp đồng.
+
+`lienKetKhiSua()` phân biệt hai thứ mà `?? null` gộp làm một: `undefined` là
+"không gửi, giữ nguyên"; `null` là "gửi và nói rõ: bỏ liên kết".
+
+### Lỗi 2 — nhập giá cho khoản đang treo thì app thêm dòng mới
+
+Trong sổ có "Thiên Phát – đợt 8 (đang lấy vật tư lẻ)", chưa có giá. Chủ nhà gõ
+"thiên phát đợt 8 đã thanh toán 16.944.818" → app **thêm dòng thứ hai**. Một
+dòng treo mãi ở "Chưa có giá", một dòng vừa trả, công nợ với Thiên Phát sai.
+
+REQUIREMENTS mục 5.6 đã nói từ đầu: *"Dòng tạm tính của một nhà cung cấp: khi
+nhập số chốt thật, **thay thế** dòng tạm tính, không cộng thêm."* Chưa ai làm.
+Khoản "chưa có giá" là anh em sinh đôi của nó.
+
+**Vá.** `lib/parse/khop-khoan-mo.ts` + ô chọn trong bảng xem trước của Nhập
+nhanh. Luật cố ý hẹp — gộp nhầm là xoá mất một khoản chi thật:
+
+1. Khoản cũ phải đang **mở**: chưa có giá, hoặc tạm tính.
+2. **Cùng** hạng mục.
+3. Chữ nghĩa trùng đủ mạnh (ngưỡng 3 điểm; số thứ tự ăn 2 điểm, chữ 1 điểm;
+   những từ có ở mọi dòng — "đợt", "đã", "thanh toán" — không tính).
+
+**Luật thứ tư, do bài kiểm tìm ra.** Bài "gõ 'thiên phát đợt 9' thì KHÔNG đụng
+vào đợt 8" **đỏ** ngay lần chạy đầu: "thiên"+"phát" được 2 điểm, cộng 1 điểm
+tên nhà cung cấp là đủ ngưỡng — app sẽ chốt giá một đợt hàng MỚI vào đợt 8
+đang treo. Sổ thật có tám dòng "Thiên Phát – đợt 1..8" chỉ khác nhau mỗi con
+số, nên đây không phải tình huống hiếm.
+
+Thêm `soChoiNhau()`: **số thứ tự khác nhau là bằng chứng CHỐNG lại**, không
+phải chỉ là thiếu bằng chứng. Hai bên cùng có số mà không chung số nào → loại
+thẳng.
+
+Và dù khớp, app vẫn **hỏi**: bảng xem trước hiện "Điền giá cho: …", đổi về
+"thêm dòng mới" bằng một cú bấm, nút lưu đổi thành "Lưu N khoản mới + M điền
+giá". Cả đợt đi trong **một** `$transaction` — hỏng nửa chừng mà để lại khoản
+mới trong khi khoản cũ vẫn treo là tệ hơn hỏng hẳn.
+
+Khi điền giá, **giữ nguyên** diễn giải, hạng mục, nhà cung cấp và mọi liên kết
+của khoản cũ — chúng do chủ nhà đặt lúc ghi sổ; dòng vừa gõ vội chỉ mang thêm
+con số. Câu vừa gõ được lưu vào nhật ký để không mất.
+
+**Bộ e2e tìm ra một ca thứ hai, trên dữ liệu seed.** Kịch bản 1 dán 9 dòng vào
+Nhập nhanh, trong đó có "sơn chống thấm 13.740.000 chưa trả". Sổ seed đã có
+"Sơn chống thấm (3) + lô + các đợt lấy lẻ sau – **TẠM TÍNH**" 13.005.000 đ —
+đúng ca mục 5.6 mô tả, nằm sẵn trong bộ kiểm từ lâu mà chưa ai nhận ra. App cũ
+thêm dòng thứ hai và cộng nguyên 13.740.000 vào công nợ.
+
+Kịch bản 1 nay khẳng định điều đó bằng con số: công nợ chỉ được nhúc nhích
+đúng phần **chênh** 735.000 đ. Thêm dòng mới thay vì điền giá là bài đỏ.
+
+### Lỗi 3 — ô chọn hạng mục dừng ở 7.5, không có 7.7
+
+`ItemPicker` cắt danh sách bằng `items.slice(0, 60)` khi chưa gõ gì. Sổ thật
+có **76 hạng mục**. Mục thứ 60 là 7.5 "Điều hòa" — đúng chỗ chủ nhà thấy danh
+sách dừng lại. 16 mục sau đó không có cách nào chọn được, trong đó có **7.7
+"Gỗ tự nhiên làm lại"**, chính cái mục sinh ra để hứng tiền làm lại sau khi
+thầu gỗ bỏ trốn.
+
+Chủ nhà đã nhập 5 khoản thợ gỗ (14.873.000 đ) vào nhầm 7.2 rồi mắc kẹt. Vì HĐ
+gỗ tự nhiên gắn thẳng 7.2, tiền làm lại cộng vào hợp đồng vỡ: **thất thoát
+hiện 85.873.000 thay vì 71.000.000**.
+
+**Vá.** Cái sai không phải là *có* trần — danh sách vài nghìn dòng thì trình
+duyệt đứng. Cái sai là **cắt im lặng**: màn hình trông y hệt một danh sách đầy
+đủ. Nên `locHangMuc()` trả về luôn số mục bị cắt, trần nâng lên 200, và ô chọn
+nói ra: "Còn N mục nữa — gõ để tìm."
+
+Bài kiểm dựng đúng 76 hạng mục của sổ thật và hỏi thẳng: chưa gõ gì có thấy
+7.7 không. Hạ trần về 60 là bài đó đỏ.
+
+### Sửa dữ liệu thật (có ghi nhật ký, xem được trong app)
+
+| Việc | Trước | Sau |
+|---|---|---|
+| Gắn "tạm ứng giai đoạn 10" vào mốc của nó | không thuộc hợp đồng nào | mốc đủ 161 tr |
+| Điền giá vào "Thiên Phát – đợt 8", **ẩn** dòng trùng | 2 dòng | 1 dòng, 16.944.818 đ |
+| Chuyển 5 khoản thợ gỗ 7.2 → 7.7 | thất thoát 85.873.000 | **71.000.000** |
+
+Dòng trùng **ẩn đi** (`deletedAt`), không xoá hẳn — còn đường quay lại.
+
+| Số trên dashboard | Trước | Sau |
+|---|---|---|
+| HĐ trọn gói | 1,58 tỷ · 87% · đợt tiếp theo: giai đoạn 10 | **1,74 tỷ · 96% · Bàn giao nhà** |
+| Thất thoát HĐ gỗ | 85.873.000 | **71.000.000** |
