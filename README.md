@@ -34,6 +34,18 @@ chạy `docker compose down -v` ở đó** — cờ `-v` xoá volume, và volume
 toàn bộ tài khoản đăng nhập (database `xaynha_identity`). `docker compose down`
 (không `-v`) thì không sao.
 
+Lệnh trên bật ba container: Postgres, RabbitMQ, Mailpit. **Keycloak không nằm
+trong đó nữa** — nó đã rời đường đăng nhập, và trong `docker-compose.yml` nó
+mang `profiles: ["keycloak"]` nên `up -d` bỏ qua. Database `keycloak` vẫn còn
+nguyên trong Postgres. Muốn bật lại:
+
+```bash
+cd backend/infra && docker compose --profile keycloak up -d keycloak
+```
+
+Trước khi bật lại thì đổi mật khẩu tài khoản `chunha` bên trong nó: Keycloak
+vẫn giữ mật khẩu cũ đã lộ (xem `DECISIONS.md`).
+
 ## Chạy lần đầu
 
 ```bash

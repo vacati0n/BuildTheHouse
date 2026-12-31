@@ -39,7 +39,20 @@ services:
       retries: 20
 
   # ---------------------------------------------------------------- Keycloak
+  #
+  # DUNG HAN TU 2026-12-31. Web va backend .NET deu dang nhap qua
+  # XayNha.Identity.Api (cong 8003); khong con dong ma nao goi toi Keycloak.
+  #
+  # Dat `profiles` de `docker compose up -d` KHONG bat lai no. Khong xoa han
+  # khoi file: database `keycloak` (101 bang, user va realm) van con nguyen
+  # trong Postgres, nen con duong quay lai. Muon bat:
+  #
+  #     docker compose --profile keycloak up -d keycloak
+  #
+  # Luu y truoc khi bat lai: tai khoan `chunha` trong Keycloak VAN giu mat
+  # khau cu da lo (xem DECISIONS.md). Bat lai thi doi mat khau do truoc.
   keycloak:
+    profiles: ["keycloak"]
     image: quay.io/keycloak/keycloak:26.8.2
     container_name: xaynha-keycloak
     restart: unless-stopped
@@ -88,9 +101,13 @@ services:
       start_period: 40s
 
   # ---------------------------------------------------------------- Mailpit
-  # Hộp thư giả cho máy lập trình: nhận mọi thư Keycloak gửi (xác minh email,
-  # đặt lại mật khẩu) và hiện ở http://localhost:8025 — không thư nào ra
-  # Internet thật. Môi trường thật đổi sang SMTP thật bằng cách sửa các biến
+  # Hộp thư giả cho máy lập trình: hứng mọi thư gửi đi và hiện ở
+  # http://localhost:8025 — không thư nào ra Internet thật.
+  #
+  # Từ 2026-12-31 nó TẠM THỜI KHÔNG NHẬN THƯ NÀO: thư trước đây do Keycloak
+  # gửi (xác minh email, đặt lại mật khẩu), mà Keycloak đã rời đường chạy;
+  # XayNha.Identity.Api chưa có hai luồng đó. Giữ container lại vì ngày
+  # Identity có email thì cần ngay, và nó gần như không tốn gì. Môi trường thật đổi sang SMTP thật bằng cách sửa các biến
   # SMTP_* trong .env rồi chạy lại keycloak/setup-smtp.sh; không phải sửa file
   # realm, và mật khẩu SMTP không bao giờ nằm trong file realm.
   mailpit:

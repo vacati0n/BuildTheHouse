@@ -2003,7 +2003,32 @@ backend nên không ai gọi tới nó, và cổng 8080 chỉ mở ra `127.0.0.1
 đó vẫn là một dịch vụ đang sống nhận một mật khẩu nằm trong lịch sử trò
 chuyện.
 
-Hai đường dọn: **dừng container** (dữ liệu nằm ở database `keycloak` nên
-dừng không mất gì, bật lại bằng `docker compose up -d keycloak`), hoặc chạy
-lại `setup-dev-secrets.sh` với `--force-recreate` để nó nhận biến môi trường
-mới. Chưa làm — chờ quyết định.
+**Đã dừng container** (cùng ngày). Dừng chứ không xoá: dữ liệu nằm ở
+database `keycloak` trong Postgres — 101 bảng, đã đếm lại sau khi dừng, còn
+nguyên.
+
+Dùng `docker compose stop keycloak`, không dùng `down` và tuyệt đối không
+`down -v`.
+
+### Vì sao thêm `profiles` chứ không chỉ dừng container
+
+Dừng container là một trạng thái, không phải một quyết định. Lần sau ai gõ
+`docker compose up -d` — đúng cái lệnh README bảo gõ — là Keycloak sống lại,
+mang theo mật khẩu cũ, và không ai biết.
+
+Nên khối `keycloak` trong `docker-compose.yml` nhận `profiles: ["keycloak"]`.
+Từ đó `up -d` bỏ qua nó. Đã kiểm hai chiều: `docker compose config --services`
+liệt kê 3 service, thêm `--profile keycloak` thì liệt kê 4; `up -d --dry-run`
+chỉ đụng tới Postgres, RabbitMQ, Mailpit.
+
+Không xoá hẳn khối đó khỏi file, vì database vẫn còn nên vẫn có đường quay
+lại. Ghi ngay trong chú thích rằng bật lại thì phải đổi mật khẩu `chunha`
+trước — chỗ người ta sẽ đọc là file compose, không phải tài liệu này.
+
+### Mailpit từ nay không nhận thư nào
+
+Mailpit vẫn chạy, nhưng mọi thư nó từng hứng đều do Keycloak gửi (xác minh
+email, đặt lại mật khẩu), mà Identity chưa có hai luồng đó. Giữ container lại
+vì ngày Identity có email thì cần ngay và nó gần như không tốn gì — nhưng đã
+sửa chú thích trong `docker-compose.yml`, vì một chú thích nói nó "nhận mọi
+thư Keycloak gửi" giờ là sai, và chú thích sai tệ hơn không có chú thích.
