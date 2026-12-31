@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
 const WHY: Record<BackendUnavailable["reason"], string> = {
   "chua-cau-hinh": "Chưa đặt BACKEND_URL trong .env, nên trang này chưa gọi đi đâu cả.",
   "khong-co-token":
-    "Phiên hiện tại không có token Keycloak. Link chia sẻ chỉ xem không gọi được backend — " +
-    "đăng nhập bằng tài khoản Keycloak để xem.",
-  "het-phien": "Phiên Keycloak đã hết hạn và không làm mới được. Hãy đăng nhập lại.",
+    "Phiên hiện tại không có token Identity. Link chia sẻ chỉ xem không gọi được backend — " +
+    "đăng nhập bằng tài khoản Identity để xem.",
+  "het-phien": "Phiên Identity đã hết hạn và không làm mới được. Hãy đăng nhập lại.",
   "khong-ket-noi":
     "Không gọi được gateway. Kiểm tra backend đã chạy chưa: bash backend/run-dev.sh",
 };

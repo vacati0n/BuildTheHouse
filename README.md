@@ -29,9 +29,10 @@ Bật lại:
 cd backend/infra && docker compose up -d
 ```
 
-Container đó cũng là nơi Keycloak và hai database của backend .NET sống. **Đừng
-bao giờ chạy `docker compose down -v` ở đó** — cờ `-v` xoá volume, và volume đó
-giữ toàn bộ người dùng Keycloak. `docker compose down` (không `-v`) thì không sao.
+Container đó cũng là nơi các database của backend .NET sống. **Đừng bao giờ
+chạy `docker compose down -v` ở đó** — cờ `-v` xoá volume, và volume đó giữ
+toàn bộ tài khoản đăng nhập (database `xaynha_identity`). `docker compose down`
+(không `-v`) thì không sao.
 
 ## Chạy lần đầu
 
@@ -69,11 +70,10 @@ dang. Chạy lại lần nữa thì nó từ chối (để khỏi nhập đôi) 
 | --- | --- |
 | `DATABASE_URL` | Chuỗi kết nối Postgres, vd. `postgresql://…@127.0.0.1:5433/xaynha_web?schema=public` |
 | `TEST_DATABASE_URL` | Database riêng cho kiểm thử. Để trống thì tự suy ra `<tên database>_test` |
-| `OWNER_PASSWORD` | Mật khẩu của chủ nhà (quyền sửa) |
+| `OWNER_PASSWORD` | Mật khẩu cứu hộ của chủ nhà (quyền sửa). Giữ cả khi đã cắm Identity — xem [Đăng nhập](#đăng-nhập) |
 | `AUTH_SECRET` | Chuỗi ngẫu nhiên để ký cookie phiên đăng nhập |
 | `APP_URL` | Địa chỉ app, để dựng redirect_uri. Mặc định `http://localhost:3000` |
-| `KEYCLOAK_ISSUER` | Realm Keycloak. **Điền vào là chuyển sang đăng nhập bằng Keycloak**; để trống thì dùng `OWNER_PASSWORD` |
-| `KEYCLOAK_CLIENT_ID` | Client trong realm, mặc định `xaynha-web` |
+| `IDENTITY_URL` | XayNha.Identity.Api, vd. `http://localhost:8003`. **Điền vào là trang đăng nhập mọc thêm ô email**; để trống thì chỉ còn `OWNER_PASSWORD` |
 | `BACKEND_URL` | Gateway của backend .NET. Để trống thì menu không có mục "Backend .NET" |
 
 `.env` **không** được commit. Sinh `AUTH_SECRET` mới bằng:
@@ -90,7 +90,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `npm run build` / `npm start` | Build và chạy bản production |
 | `npm run typecheck` | Kiểm tra TypeScript |
 | `npm test` | Chạy unit test (Vitest) |
-| `npm run e2e` | Chạy kiểm thử đầu-cuối (Playwright): 7 kịch bản mục 9, tiếp cận AA, trạng thái rỗng, luồng Keycloak |
+| `npm run e2e` | Chạy kiểm thử đầu-cuối (Playwright): 7 kịch bản mục 9, tiếp cận AA, trạng thái rỗng, luồng Identity, cửa sau khi Identity chết |
 | `npm run perf` | Đo tốc độ với 5.000 khoản chi (ngưỡng 1 giây) |
 | `npm run db:push` | Đồng bộ schema Prisma vào Postgres |
 | `npm run db:chuyen` | Chuyển dữ liệu từ file SQLite cũ sang Postgres |
@@ -149,38 +149,52 @@ Thời SQLite, "một database mới" là một file mới. Postgres không có 
 chúng `--force-reset` lên nhau giữa chừng. Tách schema giữ nguyên được chạy
 song song. Chi tiết trong `tests/pg-schema.ts`.
 
-`npm run e2e` tự `next build` rồi chạy **ba** máy chủ, mỗi máy một schema
-riêng:
+`npm run e2e` tự `next build` rồi chạy **bốn** máy chủ, mỗi máy một schema
+riêng và một cấu hình xác thực khác nhau:
 
-| Cổng | Dữ liệu | Kiểm cái gì |
-|---|---|---|
-| 3100 | seed đầy đủ | 7 kịch bản mục 9 + tiếp cận AA sáng/tối + bàn phím |
-| 3101 | dự án trống | trạng thái rỗng |
-| 3102 | seed đầy đủ | luồng đăng nhập Keycloak |
+| Cổng | Dữ liệu | Xác thực | Kiểm cái gì |
+|---|---|---|---|
+| 3100 | seed đầy đủ | Identity tắt | 7 kịch bản mục 9 + tiếp cận AA sáng/tối + bàn phím |
+| 3101 | dự án trống | Identity tắt | trạng thái rỗng |
+| 3102 | seed đầy đủ | Identity bật, **sống** | luồng đăng nhập thật, và cửa sau phải ĐÓNG |
+| 3103 | seed đầy đủ | Identity bật, **chết** | cửa sau `OWNER_PASSWORD` phải MỞ |
 
 Lần đầu cần tải trình duyệt: `npx playwright install chromium`.
 
 Bản build của kiểm thử nằm ở `.next-e2e`, tách khỏi `.next` của `npm run dev`,
 nên **chạy e2e không cần tắt dev server**.
 
-### Riêng bộ Keycloak (cổng 3102)
+### Riêng bộ Identity (cổng 3102)
 
 ```
-npx playwright test --project=keycloak
+npx playwright test --project=identity
 ```
 
 Bộ này cần hạ tầng thật, và tự bỏ qua kèm lý do nếu thiếu — không báo đỏ:
 
-- Keycloak chạy ở `localhost:8080` — `cd backend/infra && docker compose up -d`
+- XayNha.Identity.Api chạy ở `localhost:8003` — `bash backend/run-dev.sh`
 - `backend/infra/.env` có `DEV_OWNER_PASSWORD` và `DEV_VIEWER_PASSWORD`
   (mật khẩu sinh ngẫu nhiên mỗi máy, không commit, nên bộ test đọc từ đó chứ
   không bao giờ đoán)
-- Hai kịch bản làm mới token cần thêm gateway .NET ở `localhost:8000`
-  (`bash backend/run-dev.sh`); không có thì riêng hai bài đó được bỏ qua.
+- Hai kịch bản làm mới token cần thêm gateway .NET ở `localhost:8000`; không
+  có thì riêng hai bài đó được bỏ qua.
 
-Lần chạy đầu tự thêm cổng 3102 vào redirect URI của client `xaynha-web` qua
-Admin API. Không có bước đó, Keycloak nào đã dựng từ trước sẽ từ chối với
-`Invalid parameter: redirect_uri`.
+Lần chạy đầu tự đăng ký hai tài khoản thử `chunha@xaynha.local` và
+`khach@xaynha.local` rồi gán vai trò, y hệt bước 0 của
+`backend/scripts-smoke.sh` — cùng email, cùng mật khẩu, cố ý. Tài khoản **đầu
+tiên** của Identity tự thành chủ nhà, nên trên một database đã có người dùng
+khác từ trước, bộ này bỏ qua kèm đúng lý do đó.
+
+### Riêng bộ cửa sau (cổng 3103)
+
+```
+npx playwright test --project=identity-hong
+```
+
+Bộ này **không bỏ qua bao giờ**: nó trỏ `IDENTITY_URL` vào một cổng không có
+ai nghe, nên không cần Docker, không cần .NET. Nó kiểm đúng một điều — khi
+Identity chết thì `OWNER_PASSWORD` mở được cửa, và phiên đó không để lại dòng
+`AuthSession` nào.
 
 ## Trợ lý ghi chi (/chat)
 
@@ -252,93 +266,86 @@ phục lại. Khôi phục **xoá sạch** dữ liệu hiện có rồi ghi lạ
 
 ## Đăng nhập
 
-App chạy ở một trong hai chế độ, tuỳ `KEYCLOAK_ISSUER` trong `.env`:
+Cửa vào tuỳ `IDENTITY_URL` trong `.env`:
 
-**Để trống — mật khẩu.** Một mật khẩu `OWNER_PASSWORD`, cookie ký HMAC. Không
-cần Docker, không cần gì thêm. Đây là chế độ mặc định và là chế độ mà toàn bộ
-42 bài kiểm thử đầu-cuối chạy trên đó.
+**Để trống — một mật khẩu.** `OWNER_PASSWORD`, cookie ký HMAC. Không cần
+Docker, không cần gì thêm. Đây là chế độ mặc định và là chế độ mà phần lớn bộ
+kiểm thử đầu-cuối chạy trên đó.
 
-**Điền vào — Keycloak.** Luồng OpenID Connect authorization code + PKCE S256.
-Trang đăng nhập đổi thành một nút duy nhất, và vai trò lấy từ realm:
+**Điền vào — XayNha.Identity.Api.** Trang đăng nhập mọc thêm ô email, và form
+nằm **ngay tại chỗ**: Identity không phải OIDC provider đầy đủ — không có
+`/authorize`, không có authorization code, không có PKCE — nên không có trang
+nào để chuyển hướng sang. Đăng nhập là một lời gọi `POST /identity/dang-nhap`
+từ máy chủ Next.js sang cổng 8003.
 
-| Vai trò trong realm | Trong app |
+Vai trò đọc từ claim `roles` của access token, **phẳng ở gốc payload**:
+
+| Vai trò trong token | Trong app |
 | --- | --- |
 | `owner` | Chủ nhà, sửa được |
 | `viewer` | Chỉ xem |
 | không có cả hai | Không vào được |
 
-Vai trò nào không nằm trong bảng thì bị từ chối, kể cả khi tài khoản đó hợp lệ
-với Keycloak. Realm có thể dùng chung cho ứng dụng khác, nên "đăng nhập được
-vào Keycloak" không đồng nghĩa với "được xem sổ chi của nhà này".
+Vai trò nào không nằm trong bảng thì bị từ chối, kể cả khi token hoàn toàn
+hợp lệ. Ai cũng tự đăng ký được ở Identity, nên "có tài khoản" không đồng
+nghĩa với "được xem sổ chi của nhà này".
 
 Token **không nằm trong cookie** mà nằm ở bảng `AuthSession` trong database;
-cookie chỉ giữ một id trỏ tới đó. Lý do ở [DECISIONS.md](DECISIONS.md).
+cookie chỉ giữ một id trỏ tới đó. Vai trò cũng đọc lại từ đó ở mỗi request,
+không đọc từ cookie — thu hồi quyền phải có tác dụng ngay. Lý do đầy đủ ở
+[DECISIONS.md](DECISIONS.md).
 
-Dựng Keycloak và backend: xem [backend/README.md](backend/README.md).
+Dựng Identity và backend: xem [backend/README.md](backend/README.md).
+
+### Cửa sau `OWNER_PASSWORD` — giữ, đừng tắt
+
+`OWNER_PASSWORD` **vẫn sống** khi đã cắm `IDENTITY_URL`, và đó là cố ý: nếu
+Identity không gọi tới được (service chết, mạng hỏng), trang đăng nhập nhận
+mật khẩu này thay vì bỏ mặc chủ nhà đứng ngoài sổ chi của chính mình.
+
+Nó chỉ mở ở đúng trường hợp ấy. Identity còn trả lời được — kể cả khi câu trả
+lời là "sai mật khẩu" — thì cửa này **đóng**. Mở cả ở nhánh kia nghĩa là mỗi
+lần ai đó gõ một email bất kỳ kèm đúng mật khẩu chủ nhà là vào thẳng, và cả
+tầng xác thực thành vô nghĩa.
+
+Hai nửa ấy đều có bài kiểm riêng: `tests/e2e/identity.spec.ts` (bài 2, cửa
+đóng khi Identity sống) và `tests/e2e/identity-hong.spec.ts` (cửa mở khi
+Identity chết), dùng **chung một mật khẩu** để không bài nào xanh nhờ gõ nhầm.
 
 ### Tự đăng ký — ai cũng tạo được, nhưng phải chờ duyệt
 
-Ở chế độ Keycloak, trang đăng nhập có thêm link **Đăng ký tài khoản**
-(`/login/dang-ky`). Nó đẩy sang đúng trang đăng ký của Keycloak — app không tự
-dựng form nhập mật khẩu nào.
+Ở chế độ Identity, trang đăng nhập có thêm link **Đăng ký tài khoản**
+(`/login/dang-ky`). Form nằm trong app, nhưng chính sách mật khẩu vẫn ở phía
+Identity — trang chỉ hiện lại nguyên văn câu từ chối của nó, không đặt bộ luật
+thứ hai.
 
-Luồng của Keycloak 26.8 đi theo thứ tự này, và nó **không** hỏi mật khẩu ở
-bước đầu:
+1. Điền email + mật khẩu → bấm **Tạo tài khoản**. Tài khoản được tạo ngay.
+2. Tài khoản **đầu tiên** của hệ thống tự thành chủ nhà. Người thứ hai trở đi
+   chưa có vai trò nào, nên **vẫn chưa vào được**: màn hình nói rõ là đã đăng
+   ký xong, đang chờ cấp quyền, và hiện **mã tài khoản** để chép gửi chủ nhà.
+3. Phiên của họ bị dọn ngay — không để lại refresh token nào trong database.
 
-1. Điền tên đăng nhập, email, họ tên → bấm Đăng ký. Tài khoản được tạo ngay,
-   nhưng chưa có mật khẩu và chưa dùng được.
-2. Keycloak gửi thư "Verify email". Bấm link trong thư.
-3. Lúc này Keycloak mới hỏi mật khẩu mới.
-4. Quay về app → **vẫn chưa vào được**: tài khoản mới chưa có vai trò nào, mà
-   app chỉ cho vào khi có `owner` hoặc `viewer`. Màn hình nói rõ là đã đăng ký
-   xong và đang chờ chủ nhà cấp quyền.
+Chủ nhà cấp quyền bằng một lời gọi, kèm token của chính mình:
 
-Chủ nhà cấp quyền ở Keycloak: `http://localhost:8080` → realm `xaynha` →
-**Users** → chọn tài khoản → **Role mapping** → gán `owner` hoặc `viewer`.
-Cấp xong thì người kia đăng nhập lại là vào được.
-
-**Quên mật khẩu** không có link riêng trong app: realm bật `resetPasswordAllowed`
-nên chính trang đăng nhập của Keycloak đã có sẵn "Forgot Password?".
-
-### Email: Mailpit trên máy, SMTP thật khi lên thật
-
-Cả hai luồng trên đều cần gửi email. Mặc định thư đi vào **Mailpit** — hộp thư
-giả chạy cùng `docker compose`, không thư nào ra Internet thật:
-
-```powershell
-cd backend/infra
-docker compose up -d mailpit
+```bash
+curl -X PUT http://localhost:8003/identity/nguoi-dung/<mã>/vai-tro \
+  -H "Authorization: Bearer <access token của chủ nhà>" \
+  -H "Content-Type: application/json" \
+  -d '{"vaiTro":["viewer"]}'
 ```
 
-Đọc thư ở **http://localhost:8025**.
+Mã tài khoản phải lấy từ màn hình của người xin: Identity **không có** endpoint
+liệt kê người dùng, nên chủ nhà không tự tra ra được.
 
-Cấu hình SMTP của realm **không** nằm trong file realm (file đó có trong git,
-nên không được chứa mật khẩu). Nó được đặt bằng script, đọc các biến `SMTP_*`
-trong `backend/infra/.env`:
+**Quên mật khẩu** chưa có đường nào — Identity chưa mở endpoint đặt lại mật
+khẩu. Hiện phải sửa trong database `xaynha_identity`, hoặc tạo tài khoản mới.
 
-```powershell
-cd backend
-bash infra/keycloak/setup-smtp.sh
-```
+### Email
 
-Đổi sang SMTP thật: sửa `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
-`SMTP_STARTTLS`, `SMTP_SSL` trong `backend/infra/.env` rồi chạy lại đúng script
-đó. `SMTP_USER` để trống thì script không bật xác thực (Mailpit không cần).
-Chạy bao nhiêu lần cũng ra một kết quả.
-
-`SMTP_HOST=mailpit` là **tên service trong mạng Docker**, không phải
-`localhost`: Keycloak gọi từ bên trong container, `localhost` ở đó là chính nó.
-
-Bật/tắt hai luồng đăng ký và quên mật khẩu trong realm:
-
-```powershell
-cd backend
-bash infra/keycloak/setup-login-flows.sh
-```
-
-Hai script này tồn tại vì file realm **chỉ được nhập một lần**, lúc container
-Keycloak sinh ra. Máy nào đã chạy Keycloak từ trước thì sửa
-`realm-xaynha-dev.json` rồi `docker compose up -d` sẽ không có tác dụng gì.
+Identity **không gửi email**: nó không bắt xác minh email, và chưa có luồng
+quên mật khẩu. Mailpit và các script SMTP trong `backend/infra/keycloak/` là
+của Keycloak, vốn không còn nằm trên đường đăng nhập — xem
+[backend/README.md](backend/README.md) nếu cần tới chúng.
 
 ## Chia sẻ chỉ xem
 
@@ -368,17 +375,25 @@ song song:
 
 | Việc | Gồm gì | Khoảng |
 |---|---|---|
-| Kiểu dữ liệu + bài đơn vị | `tsc --noEmit`, 384 bài Vitest | 1 phút |
-| Kịch bản đầu-cuối | dựng bản thật, 64 bài Playwright | 3 phút |
+| Kiểu dữ liệu + bài đơn vị | `tsc --noEmit`, 427 bài Vitest | 1 phút |
+| Kịch bản đầu-cuối | dựng bản thật + XayNha.Identity.Api, 73 bài Playwright | 5 phút |
 
-Việc thứ hai dựng cả một Keycloak thật rồi chạy đúng script đặt mật khẩu mà
-máy lập trình chạy — nên nếu script ấy hỏng, CI đỏ ngay, không phải đợi ai
-phát hiện bằng tay.
+Việc thứ hai dựng cả `XayNha.Identity.Api` thật — cài .NET, tạo database
+`xaynha_identity`, sinh khoá ký bằng đúng `backend/infra/sinh-khoa-jwt.sh` mà
+máy lập trình chạy — nên nếu script ấy hỏng, CI đỏ ngay.
 
-Hỏng thì tải lên báo cáo Playwright và 60 dòng cuối nhật ký Keycloak, giữ 7
+`E2E_IDENTITY_BAT_BUOC=1` chỉ đặt trong CI: có nó thì nhóm Identity **không
+được phép tự bỏ qua**. Thiếu chốt này, một bước dựng hỏng sẽ làm cả luồng
+đăng nhập lặng lẽ không chạy mà CI vẫn xanh.
+
+Hai bài làm mới token **có** bị bỏ qua trong CI, kèm lý do in ra màn hình:
+chúng cần gateway .NET, mà gateway kéo theo hai service nữa và RabbitMQ. Đây
+là một khoảng hở đã biết, không phải một chỗ quên.
+
+Hỏng thì tải lên báo cáo Playwright và 60 dòng cuối nhật ký Identity, giữ 7
 ngày. Xem ở tab Actions, phần Artifacts của lần chạy.
 
 Mọi mật khẩu trong `.github/workflows/kiem-thu.yml` đều mang chữ
-`Khong-Bi-Mat` và chết theo máy ảo. Chúng phải qua chính sách của realm (dài
-12, có hoa, thường, số, ký tự đặc biệt) — chính sách ấy là thật và không được
-nới ra cho CI dễ chạy.
+`Khong-Bi-Mat` và chết theo máy ảo. Chúng phải qua chính sách mật khẩu của
+Identity (dài 12, có hoa, thường, số, ký tự đặc biệt) — chính sách ấy là thật
+và không được nới ra cho CI dễ chạy.

@@ -32,7 +32,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const name = project?.name ?? "Dự án";
   const readOnly = session.role !== "owner";
   // Người xem có thể đến từ hai đường khác hẳn nhau: link chia sẻ ẩn danh,
-  // hoặc tài khoản Keycloak chỉ có vai trò viewer. Nói nhầm đường là người
+  // hoặc tài khoản Identity chỉ có vai trò viewer. Nói nhầm đường là người
   // dùng đi tìm cách "thoát link chia sẻ" không tồn tại.
   const viaShareLink = readOnly && !session.sid;
 

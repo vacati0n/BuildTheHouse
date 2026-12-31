@@ -1,6 +1,6 @@
 import "server-only";
 import { getSession } from "./auth";
-import { validAccessToken } from "./oidc-session";
+import { validAccessToken } from "./auth-session";
 
 /**
  * Gọi backend .NET qua gateway, kèm access token của người đang đăng nhập.
@@ -38,16 +38,16 @@ export async function backendFetch<T>(path: string): Promise<T> {
   if (!base) throw new BackendError("Chưa cấu hình BACKEND_URL", 0);
 
   const session = await getSession();
-  // Người vào bằng link chia sẻ không có tài khoản Keycloak, nên không có
+  // Người vào bằng link chia sẻ không có tài khoản Identity, nên không có
   // token để gọi backend. Đó là đúng: link chia sẻ chỉ mở dữ liệu của app này.
   if (!session?.sid) {
-    throw new BackendError("Phiên này không có token Keycloak", 401, "khong-co-token");
+    throw new BackendError("Phiên này không có token Identity", 401, "khong-co-token");
   }
 
   const token = await validAccessToken(session.sid);
-  // Khác hẳn trường hợp trên: ở đây CÓ phiên Keycloak, nhưng làm mới không
+  // Khác hẳn trường hợp trên: ở đây CÓ phiên Identity, nhưng làm mới không
   // được nữa. Nói nhầm hai cái này là người dùng đi sửa đúng chỗ không hỏng.
-  if (!token) throw new BackendError("Phiên Keycloak đã hết hạn", 401, "het-phien");
+  if (!token) throw new BackendError("Phiên Identity đã hết hạn", 401, "het-phien");
 
   const res = await fetch(`${base}${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
