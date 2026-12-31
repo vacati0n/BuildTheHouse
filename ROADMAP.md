@@ -12,10 +12,10 @@ có; phần đó nằm ở `README.md` và `DECISIONS.md`.
 
 | Phần | Trạng thái |
 |---|---|
-| Web app Next.js 15, 13 trang | Chạy trên máy, 53 bài e2e + 271 bài đơn vị xanh |
-| Backend .NET, 3 service | Chạy trong Docker: Gateway, Expenses, Planning |
-| Keycloak, Postgres, RabbitMQ, Mailpit | Chạy trong Docker |
-| Đăng nhập, đăng ký, quên mật khẩu | Chạy thật, đã kiểm trên trình duyệt |
+| Web app Next.js 15, 14 trang | Chạy trên máy, 73 bài e2e + 427 bài đơn vị xanh |
+| Backend .NET, 4 service | Gateway, Identity, Expenses, Planning — 84 bài xanh |
+| Postgres, RabbitMQ, Mailpit | Chạy trong Docker (Keycloak đã rời đường chạy) |
+| Đăng nhập, đăng ký | Qua Identity service, chạy thật. Quên mật khẩu: chưa có |
 | Hệ thiết kế "Sổ công trình" | Xong trang Tổng quan; 12 trang còn lại chưa làm lại |
 | Trợ lý đọc sổ, sửa sổ bằng công cụ | Code xong, **chưa một lượt gọi API thật nào** |
 | Đọc ảnh biên lai | Code xong, **chưa một lượt gọi API thật nào** |
@@ -65,21 +65,24 @@ chặn GHI sai, không lọc ĐỌC); `Account` và `Membership` cố ý ngoài 
 
 ### 2. Danh tính và đăng nhập
 
-Đang dùng Keycloak tự dựng. Một agent đang nghiên cứu Entra External ID, gồm cả
-chuyện cất khoá bí mật ở Azure Key Vault.
+**Đã chuyển sang XayNha.Identity.Api** (service .NET, cổng 8003). Keycloak
+không còn nằm trên đường đăng nhập của web lẫn của backend. Chi tiết trong
+`DECISIONS.md` và `backend/DECISIONS.md`.
 
-**KHÔNG còn chặn việc 1.** Nghiên cứu Entra đã xong (`DECISIONS-ENTRA.md`,
-commit `3ffe9d2`), và kết luận quan trọng nhất của nó là: vai trò phải nằm
-trong database của app, không nằm ở nhà cung cấp danh tính. App role của Entra
-gán cho cặp (người dùng, ứng dụng), không có chỗ nhét "của dự án nào", và giới
-hạn 700 định nghĩa quyền mỗi app registration nghĩa là 350 gia chủ là hết chỗ.
-Keycloak y hệt.
+Kết luận của nghiên cứu Entra (`DECISIONS-ENTRA.md`, commit `3ffe9d2`) là thứ
+định hình thiết kế này: vai trò phải nằm trong database của app, không nằm ở
+nhà cung cấp danh tính. App role của Entra gán cho cặp (người dùng, ứng dụng),
+không có chỗ nhét "của dự án nào", và giới hạn 700 định nghĩa quyền mỗi app
+registration nghĩa là 350 gia chủ là hết chỗ. Keycloak y hệt. Nên Identity là
+người cấp token duy nhất, còn Entra — khi có tenant — là một đường đăng nhập
+của nó, không phải người cấp token thứ hai.
 
-Nên việc 1 làm được mà không cần quyết xong việc 2 — và đã làm xong thật.
+**Chưa chạy:** đường Entra (`lib/entra*.ts`, `/identity/dang-nhap/microsoft`)
+là mã chưa từng chạy một lần nào — chưa có tenant Azure. `HUONG-DAN-AZURE.md`
+có sáu bước để dựng.
 
-Khuyến nghị: **ở lại Keycloak** cho tới khi có gia chủ thứ hai thật sự trả
-tiền. Bản mẫu đăng nhập Entra nằm sẵn ở nhánh `worktree-agent-aeca9b4d5495131fb`,
-chạy cổng riêng 3200, không đụng một dòng nào của Keycloak.
+**Mất so với Keycloak:** chưa có đặt lại mật khẩu, chưa có xác minh email,
+chưa có giao diện cấp quyền (hiện là một lệnh `curl`). Ghi trong `DECISIONS.md`.
 
 ### 3. Thu tiền
 
