@@ -1753,3 +1753,179 @@ Không lấy từ Secrets, vì:
 CI xong; CD chưa. Chưa chọn nơi chạy thật, mà nơi ấy quyết định gần như mọi
 thứ của phần CD: dựng ảnh hay đẩy mã, database ở đâu, Keycloak ở đâu, bí mật
 giữ bằng gì. Chọn trước, viết sau.
+
+---
+
+## Đăng nhập chuyển từ Keycloak sang XayNha.Identity.Api (2026-12-31)
+
+Keycloak không còn nằm trên đường đăng nhập. App gọi thẳng service .NET của
+chính dự án, cổng 8003. Container Keycloak vẫn còn trong `docker compose` và
+backend vẫn dựng được nó, nhưng web không đi qua đó nữa.
+
+### Identity không phải OIDC provider đầy đủ, nên form phải nằm trong app
+
+Không có `/authorize`, không có authorization code, không có PKCE. Đăng nhập
+là `POST /identity/dang-nhap` với JSON `{email, matKhau}`, trả token ngay
+trong thân.
+
+Hệ quả kéo theo cả loạt: trang đăng nhập phải tự dựng form mật khẩu (trước đó
+cố ý KHÔNG dựng, vì realm đã có sẵn), `lib/oidc-start.ts` và cặp cookie
+`qlxn_oidc_state`/`qlxn_oidc_verifier` không còn gì để giữ,
+`app/api/auth/callback/` không còn ai gọi, và toàn bộ phần PKCE trong
+`lib/oidc.ts` biến mất cùng 11 bài kiểm thử của nó. Những bài ấy bị xoá vì
+**hành vi chúng giữ không còn tồn tại**, không phải vì chúng đỏ.
+
+Mất theo luôn hai thứ thật sự có giá: trang quên mật khẩu (realm bật
+`resetPasswordAllowed`) và xác minh email. Identity chưa mở endpoint nào cho
+cả hai. Đây là một bước lùi có ý thức, ghi ra đây để không ai tưởng là quên.
+
+### Vai trò nằm phẳng ở gốc token, và đó là cái bẫy nguy hiểm nhất
+
+Keycloak gói trong `realm_access.roles`; Identity để `roles` phẳng ở gốc
+payload. Đọc nhầm chỗ thì mảng vai trò rỗng → `mapVaiTro` trả null →
+`getSessionState()` trả `{kind:"none"}` → người dùng đăng nhập **thành công**
+rồi bị đá về trang đăng nhập, không một thông báo lỗi nào. Không có gì đỏ,
+không có gì vào nhật ký.
+
+Chốt: `tests/unit/identity.test.ts` có một cặp bài — một bài khẳng định token
+kiểu Keycloak cho ra mảng rỗng, một bài khẳng định token Identity thật cho ra
+`owner`. Một mình bài đầu vẫn xanh khi code đọc nhầm chỗ; phải có cả hai.
+
+### `roles` phải được chuẩn hoá về MẢNG, không phải vì gọn
+
+`mapVaiTro` gọi `roles.includes("owner")`. Một **chuỗi** cũng có `.includes`,
+nên nếu token mang `roles: "owners"` mà không chuẩn hoá thì
+`"owners".includes("owner")` ra `true` và người đó thành chủ nhà. Đây không
+phải phòng xa: `BoPhatToken` bên .NET có hẳn một đoạn chú thích cảnh báo đúng
+chuyện ghi ra chuỗi thay vì mảng.
+
+`readClaims` ép về mảng ngay tại chỗ đọc, và có bài kiểm riêng cho nó.
+
+### Vai trò vẫn đọc từ database, không đọc từ token ở mỗi request
+
+Giữ nguyên thiết kế cũ, và lý do cũng không đổi: cookie đã ký không giả được
+nhưng nó ghi lại vai trò ở thời điểm **đăng nhập**. Tin nó nghĩa là hạ quyền
+một người xong họ vẫn giữ quyền cũ tới khi cookie hết hạn.
+
+Nên chỗ duy nhất đọc vai trò ra khỏi token là `createAuthSession()`, lúc
+**tạo** phiên. Từ đó trở đi `AuthSession.roles` là nguồn sự thật, và
+`getSessionState()` tra lại nó mỗi request.
+
+Identity làm phần việc còn lại của mình: `PUT /identity/nguoi-dung/{id}/vai-tro`
+huỷ luôn mọi chuỗi refresh token của người bị đổi quyền, nên họ không làm mới
+được nữa.
+
+### Khoá chống đua khi làm mới token: giữ nguyên, và lý do còn nặng hơn trước
+
+`lib/auth-session.ts` (đổi tên từ `lib/oidc-session.ts`) vẫn có `Map`
+`dangLamMoi` chặn hai request song song cùng đem một refresh token đi đổi.
+
+Keycloak bật xoay vòng bằng cấu hình realm, tức là về lý thuyết tắt được.
+Identity thì xoay vòng là chuyện đã nướng sẵn vào `BoRefreshToken`, không có
+công tắc nào — và nó còn chặt hơn: đem một token đi đổi lần thứ hai thì cả
+**chuỗi** bị huỷ, vì khi một token được dùng hai lần thì không ai biết trong
+hai bên ai là kẻ trộm. Gỡ khoá đó không còn chỉ làm hỏng một lượt gọi; nó giết
+phiên.
+
+### `OWNER_PASSWORD` giữ lại làm cửa cứu hộ, mở đúng một trường hợp
+
+Trước đợt này, cắm Keycloak vào là đường mật khẩu đơn **tắt hẳn**. Giờ thì
+không: app đang được dùng thật hằng ngày, và nếu Identity chết thì chủ nhà mất
+luôn đường vào sổ chi của chính mình.
+
+Cửa sau chỉ mở khi lời gọi Identity hỏng ở tầng **kết nối** — không gọi tới
+được, hoặc service trả 5xx. Identity trả lời "sai mật khẩu" thì cửa này đóng.
+Nếu mở cả ở nhánh kia thì mỗi lần ai đó gõ một email bất kỳ kèm đúng mật khẩu
+chủ nhà là vào thẳng, và cả tầng xác thực vừa dựng thành vô nghĩa.
+
+Hai nửa đều có bài kiểm, và **dùng chung một mật khẩu** (`CUA_SAU_PASSWORD`):
+
+- `tests/e2e/identity.spec.ts` bài 2 — Identity sống, cửa phải đóng. Máy chủ
+  3102 vì vậy CÓ đặt `OWNER_PASSWORD`, ngược hẳn với thời Keycloak (hồi đó bỏ
+  trống để chứng minh cửa kia đóng).
+- `tests/e2e/identity-hong.spec.ts` — máy chủ 3103, `IDENTITY_URL` trỏ vào
+  cổng 9 (không ai nghe), cửa phải mở.
+
+Tách mật khẩu ra hai giá trị khác nhau thì bài "cửa đóng" vẫn xanh kể cả khi
+cửa sau mở toang, vì nó gõ một mật khẩu không đúng với cái gì cả.
+
+Nhóm 3103 không cần Docker, không cần .NET. Đó là cố ý: một cửa thoát hiểm
+không ai thử bao giờ là một cửa thoát hiểm đã khoá.
+
+### 429 là một lý do RIÊNG, và nó không được mở cửa sau
+
+Identity chặn 10 lần gọi `/identity/dang-nhap` + `/identity/dang-ky` mỗi phút
+cho mỗi địa chỉ IP. Phát hiện ra lúc chạy e2e: từ khoảng bài thứ sáu trở đi,
+cả bộ dùng chung một suất và bắt đầu ăn 429.
+
+Hai việc phải làm, và việc thứ hai mới là việc quan trọng:
+
+1. Đặt tên cho nó (`qua-nhieu`) và nói ra màn hình "chờ một phút rồi thử
+   lại", thay vì câu "đăng nhập không thành công" chẳng chỉ đường cho ai.
+2. **Không** gộp nó vào `khong-ket-noi`. 429 nghĩa là Identity đang sống và
+   đang từ chối. Gộp vào nghĩa là kẻ dò mật khẩu chỉ việc bắn đủ nhanh để tự
+   làm Identity im lặng, rồi gõ tiếp vào cửa sau `OWNER_PASSWORD` — tức là
+   biến chính cơ chế chống dò thành đường mở cửa.
+
+Bộ e2e tự ghìm mình lại bằng một cửa sổ trượt 9 lượt / 60 giây
+(`choPhepGoiCuaDangNhap`), chứ **không** nới trần ở phía Identity cho dễ
+chạy. Cái trần ấy là thật, và nó đang bảo vệ đúng cái cửa mà người ta mang
+danh sách mật khẩu rò rỉ tới.
+
+### Danh tính `Account` đổi issuer — và nó đổi cả tài khoản
+
+`identityOf()` dựng `(issuer, subject)` từ `KEYCLOAK_ISSUER` + tên người dùng
+Keycloak; nay là `IDENTITY_URL` + email. **Cả hai vế đều đổi**, nên tài khoản
+cũ (`keycloak`/`chunha`) và tài khoản mới (`http://localhost:8003`/
+`chunha@xaynha.local`) là hai dòng `Account` khác nhau, và `Membership` của
+dòng cũ không theo sang.
+
+Chấp nhận được hôm nay vì luật cấp-dự-án-đầu-tiên còn bật: database có đúng
+một dự án nên người đăng nhập mới được cấp `Membership` ngay. Ngày có dự án
+thứ hai thì luật tự tắt, và lúc đó việc chuyển nhà cung cấp sẽ cần một bước
+chuyển `Account` thật sự. Chưa viết, vì chưa có dự án thứ hai.
+
+`subject` dùng email chứ không dùng `sub` (GUID) — dù `sub` mới là thứ ổn định
+suốt đời tài khoản theo đúng chú thích trong `BoPhatToken`. Lý do: cột
+`AuthSession.username` vừa là danh tính vừa là tên hiển thị, tách đôi nó là
+thêm một cột và sửa cả đường Entra. Hôm nay vô hại vì Identity **không có**
+endpoint đổi email. Ngày nó có thì đây là chỗ phải sửa trước.
+
+### `AuthSession.idToken` giữ nguyên trong schema, nhưng đường Identity để rỗng
+
+Identity không phát `id_token`, và đăng xuất bên đó nhận `refreshToken` chứ
+không nhận `id_token_hint`. Cột vẫn còn vì `lib/entra-session.ts` đang dùng
+thật. Không xoá cột, không bịa giá trị vào đó — có một bài kiểm riêng khẳng
+định lúc làm mới token thì câu `update` **không chạm** vào `idToken`, để lần
+sau ai đó "cho đồng bộ" sẽ thấy đỏ.
+
+### Đăng xuất phải báo cho Identity
+
+`endSession()` xoá dòng `AuthSession`, nhưng chuỗi refresh bên Identity sống
+tới 14 ngày. Một bản sao lọt ra ngoài trong khoảng đó vẫn đổi được access
+token mới. Nên `logoutAction` lấy refresh token ra **trước**, xoá phiên, rồi
+gọi `POST /identity/dang-xuat`. Gọi sau chứ không gọi trước: lời gọi ấy có thể
+hỏng vì mạng, và đăng xuất thì không bao giờ được phép hỏng.
+
+### Đường Entra không đụng tới
+
+`app/login/entra/`, `app/api/auth/entra-callback/`, `lib/entra*.ts` giữ
+nguyên, vẫn tắt. `/identity/dang-nhap/microsoft/xong` trả token trong thân
+JSON chứ không điều hướng, nên nối web vào nó cần thiết kế lại hẳn — đó là
+việc của một đợt khác.
+
+### CI dựng Identity thật, và có chốt chống xanh giả
+
+Job e2e cài .NET 10, tạo database `xaynha_identity`, sinh khoá ký bằng đúng
+`backend/infra/sinh-khoa-jwt.sh` mà máy lập trình chạy, rồi khởi động
+`XayNha.Identity.Api` (nó tự chạy migration và gieo vai trò lúc khởi động).
+
+Chỉ dựng Identity, không dựng cả bốn service: hai service nghiệp vụ cần
+RabbitMQ, mà bộ e2e chỉ gọi tới gateway ở hai bài làm mới token. Hai bài đó
+**được bỏ qua trong CI**, kèm lý do in ra màn hình. Đây là một khoảng hở đã
+biết, không phải một chỗ quên.
+
+Chốt chống xanh giả: `E2E_IDENTITY_BAT_BUOC=1` chỉ đặt trong CI. Có nó thì
+global setup **dừng hẳn** khi nhóm Identity không chạy được, thay vì tự bỏ qua
+rồi báo xanh. Trên máy lập trình biến này không đặt, vì ở đó thiếu backend là
+chuyện thường và một bài đỏ vì chưa chạy Docker sẽ bị học cách phớt lờ.
