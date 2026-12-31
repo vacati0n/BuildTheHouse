@@ -15,9 +15,9 @@ export interface Session {
   role: Role;
   /** token của link chia sẻ, nếu là người xem. */
   token?: string;
-  /** id dòng AuthSession, nếu đăng nhập bằng Keycloak. */
+  /** id dòng AuthSession, nếu đăng nhập bằng tài khoản Identity. */
   sid?: string;
-  /** tên hiển thị, chỉ có khi đăng nhập bằng Keycloak. */
+  /** tên hiển thị, chỉ có khi đăng nhập bằng tài khoản Identity. */
   user?: string;
   /**
    * Dự án đang mở. Luôn có mặt khi `getSession()` trả về khác null — không có
@@ -29,10 +29,10 @@ export interface Session {
 /**
  * Phiên lúc mới mở, trước khi biết dự án nào.
  *
- * `startSession` nhận kiểu này chứ không nhận `Session`: hai chỗ gọi nó nằm
- * trong luồng OIDC (`app/api/auth/callback/`) và trang đăng nhập, cả hai đều
- * chỉ biết vai trò chứ chưa biết dự án. Tự giải ra dự án ở trong `startSession`
- * thì hai chỗ đó không phải sửa một dòng nào.
+ * `startSession` nhận kiểu này chứ không nhận `Session`: các chỗ gọi nó nằm ở
+ * trang đăng nhập, trang đăng ký và luồng Entra, đều chỉ biết vai trò chứ
+ * chưa biết dự án. Tự giải ra dự án ở trong `startSession` thì những chỗ đó
+ * không phải sửa một dòng nào.
  */
 export type SessionInput = Omit<Session, "projectId"> & { projectId?: string };
 
@@ -49,13 +49,19 @@ function narrower(a: Role, b: Role): Role {
 }
 
 /**
- * Vai trò trong realm Keycloak đổi sang vai trò của app.
+ * Vai trò trong token Identity đổi sang vai trò của app.
  *
  * Trả null nghĩa là tài khoản có thật nhưng không được vào — tốt hơn là mặc
- * định cho xem: thêm một người vào realm cho một ứng dụng khác mà vô tình mở
- * luôn sổ chi của nhà này thì tệ.
+ * định cho xem: Identity phát token cho MỌI tài khoản đăng ký được, kể cả
+ * người vừa tự đăng ký xong và chưa ai cấp quyền (chỉ tài khoản ĐẦU TIÊN của
+ * hệ thống tự thành chủ nhà). Mặc định cho xem ở đây nghĩa là ai đăng ký
+ * cũng đọc được sổ chi của nhà này.
+ *
+ * Tham số là mảng đã chuẩn hoá ở `lib/identity.ts#readClaims`. Đừng truyền
+ * thẳng thứ đọc từ JSON vào đây: một CHUỖI cũng có `.includes`, nên
+ * `"owners".includes("owner")` ra true và người lạ thành chủ nhà.
  */
-export function mapRealmRoles(roles: string[]): Role | null {
+export function mapVaiTro(roles: string[]): Role | null {
   if (roles.includes("owner")) return "owner";
   if (roles.includes("viewer")) return "viewer";
   return null;
@@ -65,7 +71,7 @@ const COOKIE = "qlxn_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 ngày
 
 /**
- * Hạn tuyệt đối của một phiên Keycloak, tính từ lúc đăng nhập.
+ * Hạn tuyệt đối của một phiên Identity, tính từ lúc đăng nhập.
  *
  * Cookie sống 30 ngày để người dùng khỏi phải đăng nhập lại mỗi lần mở app,
  * nhưng một phiên thì không nên sống lâu như thế: càng lâu thì khoảng thời
@@ -161,7 +167,7 @@ function identityOf(sid: string | undefined, username: string | undefined):
   | null {
   if (sid) {
     if (!username) return null;
-    return { issuer: process.env.KEYCLOAK_ISSUER || "keycloak", subject: username };
+    return { issuer: process.env.IDENTITY_URL || "identity", subject: username };
   }
   return { issuer: LOCAL_ISSUER, subject: LOCAL_SUBJECT };
 }
@@ -188,7 +194,7 @@ async function accountFor(issuer: string, subject: string): Promise<string> {
  *
  * Chỉ cấp khi database có ĐÚNG MỘT dự án. Đó là thế giới hiện tại — một ngôi
  * nhà — và luật này giữ nguyên hành vi cũ: ai qua được cổng vai trò của
- * Keycloak thì vào được sổ, y như trước.
+ * Identity thì vào được sổ, y như trước.
  *
  * Ngày có dự án thứ hai, luật tự tắt: người mới đăng nhập sẽ không có dự án nào
  * và phải được mời. Đó là hành vi đúng, và nó bật lên mà không cần ai nhớ sửa
@@ -260,12 +266,12 @@ export type ProjectResolution =
  * không còn ai kiểm.
  */
 export async function resolveProject(
-  realmRole: Role,
+  vaiTroToken: Role,
   sid: string | undefined,
   username: string | undefined,
   wanted: string | undefined,
 ): Promise<Resolved | null> {
-  const r = await resolveProjectState(realmRole, sid, username, wanted);
+  const r = await resolveProjectState(vaiTroToken, sid, username, wanted);
   return r.kind === "ok" ? { projectId: r.projectId, role: r.role } : null;
 }
 
@@ -282,7 +288,7 @@ export async function resolveProject(
  * `(issuer, subject)` của phiên, không phải từ thứ gì người dùng gửi lên.
  */
 export async function resolveProjectState(
-  realmRole: Role,
+  vaiTroToken: Role,
   sid: string | undefined,
   username: string | undefined,
   wanted: string | undefined,
@@ -298,11 +304,11 @@ export async function resolveProjectState(
   });
 
   if (rows.length === 0) {
-    const first = await bootstrapMembership(accountId, realmRole);
+    const first = await bootstrapMembership(accountId, vaiTroToken);
     // Chưa thuộc dự án nào, mà hệ thống có 0 hoặc ≥2 dự án nên luật cấp-dự-án
     // -đầu-tiên không bật. Đây là người cần một lời mời, không phải kẻ gian.
     if (!first) return { kind: "no-project", accountId };
-    rows = [{ projectId: first, role: realmRole === "owner" ? "OWNER" : "VIEWER" }];
+    rows = [{ projectId: first, role: vaiTroToken === "owner" ? "OWNER" : "VIEWER" }];
   }
 
   const chosen = wanted ? rows.find((r) => r.projectId === wanted) : rows[0];
@@ -316,7 +322,7 @@ export async function resolveProjectState(
     kind: "ok",
     accountId,
     projectId: chosen.projectId,
-    role: narrower(realmRole, memberRole),
+    role: narrower(vaiTroToken, memberRole),
   };
 }
 
@@ -345,7 +351,7 @@ export async function getSessionState(): Promise<SessionState> {
   const session = deserialize(store.get(COOKIE)?.value);
   if (!session) return { kind: "none" };
 
-  // Phiên Keycloak sống chừng nào dòng AuthSession còn đó. Xoá dòng là phiên
+  // Phiên Identity sống chừng nào dòng AuthSession còn đó. Xoá dòng là phiên
   // chết ngay, kể cả khi cookie vẫn còn hạn trong trình duyệt.
   if (session.sid) {
     const row = await prisma.authSession.findUnique({
@@ -356,15 +362,15 @@ export async function getSessionState(): Promise<SessionState> {
 
     // Vai trò lấy từ DATABASE, không lấy từ cookie. Cookie được ký nên không
     // giả được, nhưng nó ghi lại vai trò ở thời điểm ĐĂNG NHẬP và không bao
-    // giờ tự đổi. Tin nó nghĩa là hạ quyền một người trong Keycloak xong họ
+    // giờ tự đổi. Tin nó nghĩa là hạ quyền một người trong Identity xong họ
     // vẫn giữ nguyên quyền cũ cho tới khi cookie hết hạn — tức là chủ nhà mất
     // hẳn khả năng thu hồi, mà lại tưởng đã thu hồi xong.
-    const vaiTro = mapRealmRoles(row.roles.split(",").filter(Boolean));
+    const vaiTro = mapVaiTro(row.roles.split(",").filter(Boolean));
     if (!vaiTro) return { kind: "none" };
 
     // Hạn tuyệt đối. Không có nó thì một phiên mở ra là sống đủ 30 ngày của
-    // cookie, bất kể Keycloak nghĩ gì — realm đặt ssoSessionMaxLifespan 10
-    // tiếng mà app không đọc con số đó, nên app phải tự có trần của mình.
+    // cookie, bất kể Identity nghĩ gì — refresh token bên đó sống 14 ngày mà
+    // app không đọc con số đó, nên app phải tự có trần của mình.
     if (Date.now() - row.createdAt.getTime() > HAN_PHIEN_MS) {
       await prisma.authSession.deleteMany({ where: { id: session.sid } });
       return { kind: "none" };
@@ -435,16 +441,14 @@ export async function startSession(session: SessionInput): Promise<void> {
   // không chạm tới — mà refresh token nằm trong đó thì vẫn sống nguyên. Đó là
   // một chiếc chìa khoá còn dùng được bị bỏ quên trong ngăn kéo. Dọn ngay đây.
   //
-  // Hay gặp nhất khi quay vòng SSO: đang đăng nhập mà đi lại /login/keycloak
-  // thì Keycloak trả về ngay, và app mở thêm một phiên nữa. Luồng đặt lại mật
-  // khẩu làm chuyện này xảy ra thường xuyên hơn hẳn, vì đặt xong người ta
-  // thường đăng nhập lại luôn.
+  // Hay gặp nhất khi đang đăng nhập rồi lại gửi form đăng nhập lần nữa: app
+  // mở thêm một phiên nữa, và phiên cũ thành chiếc chìa khoá bỏ quên.
   //
   // Chỉ dọn ĐÚNG dòng của cookie này, không dọn mọi phiên cùng tên người dùng:
   // chủ nhà mở sổ trên máy tính ở nhà không có lý do gì phải đá cái điện thoại
   // đang dùng ngoài công trường ra ngoài.
   //
-  // Chỉ dọn khi phiên MỚI cũng là phiên Keycloak. Nếu không có điều kiện này
+  // Chỉ dọn khi phiên MỚI cũng là phiên Identity. Nếu không có điều kiện này
   // thì một cú bấm vào link chia sẻ sẽ xoá phiên đăng nhập của chủ nhà: cookie
   // SameSite=Lax vẫn được gửi trong điều hướng cấp cao nhất, nên chỉ cần gửi
   // cho họ cái link là đá được họ ra ngoài và hạ họ xuống chỉ-xem. Phiên link
@@ -456,8 +460,8 @@ export async function startSession(session: SessionInput): Promise<void> {
   }
 
   // Chốt dự án ngay lúc mở phiên, và ghi nó vào cookie. Không bắt buộc phải ra
-  // được một dự án: hai chỗ gọi hàm này nằm trong luồng OIDC và trang đăng
-  // nhập, cả hai đều không có đường nào báo lỗi tử tế cho người dùng. Không ra
+  // được một dự án: các chỗ gọi hàm này nằm ở trang đăng nhập, trang đăng ký
+  // và luồng Entra, đều không có đường báo lỗi tử tế cho người dùng. Không ra
   // thì cookie không mang `projectId`, và `getSession()` sẽ thử lại ở request
   // sau — nếu vẫn không ra thì người dùng về trang đăng nhập.
   const chotDuAn = async (): Promise<string | undefined> => {
@@ -475,7 +479,7 @@ export async function startSession(session: SessionInput): Promise<void> {
     // Đây là chỗ đúng chứ không phải chỗ tiện: "phiên này mở dự án nào" được
     // quyết đúng một lần, ngay tại đây, và một lời mời vừa nhận chính là câu
     // trả lời mới cho câu hỏi ấy. Nhét việc này vào trang đăng nhập thì phải
-    // nhét vào CẢ HAI trang (mật khẩu và OIDC) rồi quên một trong hai.
+    // nhét vào CẢ BA trang (mật khẩu, đăng nhập, đăng ký) rồi quên một.
     //
     // `takeRememberedInvite()` xoá cookie ngay lần đọc đầu, nên dù nhận hỏng
     // cũng không còn một bí mật nằm lại trong trình duyệt. Nhận hỏng thì đi
@@ -519,6 +523,17 @@ export function checkOwnerPassword(input: string): boolean {
   const expected = process.env.OWNER_PASSWORD;
   if (!expected) throw new Error("Thiếu OWNER_PASSWORD trong .env");
   return safeEqual(input, expected);
+}
+
+/**
+ * Cửa sau `OWNER_PASSWORD` có mở được không.
+ *
+ * Tách ra khỏi `checkOwnerPassword` vì nó NÉM khi thiếu biến môi trường, mà
+ * trang đăng nhập cần hỏi "có cửa sau không" ở đúng cái lúc Identity đang
+ * hỏng — chỗ tệ nhất để nhận thêm một lỗi 500. Hỏi trước, so sau.
+ */
+export function ownerPasswordEnabled(): boolean {
+  return Boolean(process.env.OWNER_PASSWORD);
 }
 
 /** Dùng ở layout: chưa đăng nhập thì về trang đăng nhập. */

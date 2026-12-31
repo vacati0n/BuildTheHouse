@@ -36,12 +36,12 @@ const dem = new Map<string, O>();
  * đăng nhập lại là số đếm về 0 và cái trần thành vô nghĩa.
  *
  * Người xem: khoá theo token của link, vì chính cái link mới là thứ bị chia đi.
- * Keycloak: khoá theo tên người dùng, không theo id phiên.
+ * Tài khoản Identity: khoá theo tên người dùng, không theo id phiên.
  * Đăng nhập bằng mật khẩu: chỉ có một chủ nhà nên dùng chung một khoá.
  */
 function khoaCua(session: Session): string {
   if (session.token) return `link:${session.token}`;
-  if (session.user) return `kc:${session.user}`;
+  if (session.user) return `tk:${session.user}`;
   return "mat-khau";
 }
 
