@@ -2,17 +2,18 @@
 #
 # Hai việc chạy song song, cố ý:
 #
-#   nhanh — kiểu dữ liệu + 384 bài đơn vị, xong trong khoảng một phút.
-#   e2e   — dựng bản thật rồi lái trình duyệt qua 64 kịch bản, khoảng sáu phút.
+#   nhanh — kiểu dữ liệu + bài đơn vị, xong trong khoảng một phút.
+#   e2e   — dựng bản thật (và cả XayNha.Identity.Api) rồi lái trình duyệt qua
+#           toàn bộ kịch bản, khoảng sáu phút.
 #
 # Nếu xếp nối tiếp thì một lỗi gõ nhầm kiểu dữ liệu cũng phải chờ hết e2e mới
 # biết. Song song thì cái nhanh báo trước, cái chậm vẫn chạy — người đẩy mã
 # lên thấy vấn đề sớm nhất có thể.
 #
-# Mật khẩu ở đây đều sinh mới mỗi lần chạy và chết theo máy ảo. KHÔNG dùng
-# giá trị thật, cũng không lấy từ Secrets: những tài khoản này chỉ sống trong
-# một Keycloak vứt đi, và một giá trị cố định nằm trong file công khai là một
-# giá trị sớm muộn ai đó mang sang chỗ thật.
+# Mật khẩu ở đây đều chết theo máy ảo. KHÔNG dùng giá trị thật, cũng không lấy
+# từ Secrets: những tài khoản này chỉ sống trong một database vứt đi, và một
+# giá trị cố định nằm trong file công khai là một giá trị sớm muộn ai đó mang
+# sang chỗ thật. Khoá ký JWT thì sinh mới thật sự mỗi lần chạy.
 
 name: Kiểm thử
 
@@ -111,61 +112,80 @@ jobs:
 
       - run: npx prisma generate
 
-      # Keycloak chạy bằng `docker run` chứ không phải service container, vì nó
-      # cần gắn thư mục realm vào — service container của Actions không gắn
-      # được. Tên container phải đúng `xaynha-keycloak`: script đặt mật khẩu
-      # gọi `docker exec` theo tên đó.
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      # Database riêng của service xác thực. Nó KHÔNG dùng chung với database
+      # của app: bảng người dùng là bảng nhạy cảm nhất hệ thống.
+      - name: Dựng database Identity
+        run: |
+          PGPASSWORD=ci-khong-phai-bi-mat createdb -h 127.0.0.1 -U xaynha xaynha_identity
+
+      # Mật khẩu hai tài khoản thử phải qua chính sách của Identity: dài 12,
+      # có hoa, thường, số và ký tự đặc biệt. Chính sách ấy là thật và nên
+      # giữ — CI phải chiều nó, không phải nới nó ra cho dễ chạy.
       #
-      # `start-dev` dùng database H2 nhúng, không cần Postgres riêng. Container
-      # này sống đúng một lần chạy rồi bị xoá, nên không có gì để giữ.
-      - name: Dựng Keycloak
+      # Khoá ký JWT sinh bằng ĐÚNG script mà máy lập trình chạy. Viết riêng
+      # một đường tắt cho CI thì script thật không ai kiểm; giờ nếu nó hỏng,
+      # CI đỏ ngay.
+      - name: Cấu hình và sinh khoá ký JWT
         run: |
-          docker run -d --name xaynha-keycloak \
-            -p 8080:8080 \
-            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
-            -e KC_BOOTSTRAP_ADMIN_PASSWORD=Ci-Khong-Phai-Bi-Mat-1 \
-            -v "$PWD/backend/infra/keycloak:/opt/keycloak/data/import:ro" \
-            quay.io/keycloak/keycloak:26.8.2 \
-            start-dev --import-realm
-
-          echo "-> chờ Keycloak nạp xong realm"
-          for i in $(seq 1 60); do
-            if curl -fsS http://localhost:8080/realms/xaynha >/dev/null 2>&1; then
-              echo "   lên sau ${i}0 giây"; exit 0
-            fi
-            sleep 10
-          done
-          echo "Keycloak không lên trong 10 phút. Nhật ký:"
-          docker logs xaynha-keycloak 2>&1 | tail -40
-          exit 1
-
-      # Hai tài khoản thử nằm trong file realm nhưng KHÔNG có mật khẩu: file ấy
-      # được commit lên git công khai. Mật khẩu đặt sau, qua kcadm, đúng như
-      # trên máy lập trình.
-      - name: Đặt mật khẩu tài khoản thử
-        run: |
-          # Mật khẩu phải qua chính sách của realm: dài 12, có hoa, thường,
-          # số và ký tự đặc biệt. Chính sách ấy là thật và nên giữ — CI phải
-          # chiều nó, không phải nới nó ra cho dễ chạy.
           cat > backend/infra/.env <<'ENV'
-          KEYCLOAK_ADMIN=admin
-          KEYCLOAK_ADMIN_PASSWORD=Ci-Khong-Phai-Bi-Mat-1
           DEV_OWNER_PASSWORD=Ci-Chunha-Khong-Bi-Mat-1
           DEV_VIEWER_PASSWORD=Ci-Khach-Khong-Bi-Mat-2
-          PLANNING_WORKER_SECRET=Ci-Worker-Khong-Bi-Mat-3
           ENV
-          bash backend/infra/keycloak/setup-dev-secrets.sh
+          cd backend && bash infra/sinh-khoa-jwt.sh
+
+      # Chỉ dựng Identity, không dựng cả bốn service: hai service nghiệp vụ
+      # cần RabbitMQ, mà bộ e2e chỉ gọi tới gateway ở hai bài làm mới token —
+      # và hai bài đó tự bỏ qua kèm lý do khi không có gateway. Đổi lại, nhóm
+      # Identity ở đây chạy THẬT, không phải giả lập.
+      - name: Dựng XayNha.Identity.Api
+        run: |
+          set -a; . ./backend/infra/.env; set +a
+          export ConnectionStrings__Identity="Host=127.0.0.1;Port=5432;Username=xaynha;Password=ci-khong-phai-bi-mat;Database=xaynha_identity"
+          export Jwt__PrivateKeyPem="$JWT_PRIVATE_KEY_PEM"
+          export ASPNETCORE_ENVIRONMENT=Development
+          export ASPNETCORE_URLS=http://localhost:8003
+          mkdir -p backend/.logs
+
+          # Build TRƯỚC, tách khỏi lần chạy. `dotnet run` cũng tự build, nhưng
+          # lúc đó lỗi biên dịch chỉ hiện ra sau mười phút chờ hết giờ, kèm
+          # một thông báo chẳng nói gì về nguyên nhân.
+          dotnet build backend/src/XayNha.Identity.Api -v q --nologo
+
+          dotnet run --project backend/src/XayNha.Identity.Api --no-build --no-launch-profile \
+            > backend/.logs/identity.log 2>&1 &
+
+          echo "-> chờ Identity chạy migration rồi mở cổng 8003"
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8003/.well-known/jwks.json >/dev/null 2>&1; then
+              echo "   lên sau khoang $((i * 5)) giay"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Identity không lên trong 150 giây. Nhật ký:"
+          tail -40 backend/.logs/identity.log
+          exit 1
 
       - name: Cài trình duyệt
         run: npx playwright install --with-deps chromium
 
-      # Playwright tự dựng bản thật rồi chạy ba máy chủ (cổng 3100/3101/3102).
+      # Playwright tự dựng bản thật rồi chạy bốn máy chủ (3100/3101/3102/3103).
+      #
+      # E2E_IDENTITY_BAT_BUOC=1 là chốt chống XANH GIẢ: không có nó thì nhóm
+      # Identity tự bỏ qua khi service không lên, và CI báo xanh trong khi
+      # toàn bộ luồng đăng nhập chưa chạy một dòng nào. Chuyện đó đã xảy ra
+      # một lần trong dự án này và mất công mới phát hiện.
       - name: Chạy kịch bản
         run: npm run e2e
+        env:
+          E2E_IDENTITY_BAT_BUOC: "1"
 
-      - name: Nhật ký Keycloak khi hỏng
+      - name: Nhật ký Identity khi hỏng
         if: failure()
-        run: docker logs xaynha-keycloak 2>&1 | tail -60
+        run: tail -60 backend/.logs/identity.log
 
       - uses: actions/upload-artifact@v7
         if: failure()
