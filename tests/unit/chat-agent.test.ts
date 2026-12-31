@@ -36,7 +36,7 @@ function toRef(s: Snapshot): RefData {
     groupCode: groups.get(i.groupId)?.code ?? "",
     groupName: groups.get(i.groupId)?.name ?? "",
   }));
-  return { items, vendors: [], rules: [] };
+  return { items, vendors: [], rules: [], khoanMo: [] };
 }
 
 let ref: RefData;

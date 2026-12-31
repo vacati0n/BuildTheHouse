@@ -3,6 +3,7 @@
 import { useMemo, useState, useRef } from "react";
 import { useAction } from "@/components/use-action";
 import { makeGuesser, parseQuickAdd, type ParsedLine } from "@/lib/parse/quick-add";
+import { timKhoanMo } from "@/lib/parse/khop-khoan-mo";
 import { parseMoneyInput } from "@/lib/parse/money";
 import { formatVnd } from "@/lib/format";
 import { createExpensesBatch } from "@/lib/actions/expenses";
@@ -20,7 +21,19 @@ cọc đá bếp 10 triệu
 lavabo master 2tr5
 nêm + ke ốp gạch chưa có giá`;
 
-type Row = ParsedLine & { amountText: string; vendorId: string | null; keep: boolean };
+type Row = ParsedLine & {
+  amountText: string;
+  vendorId: string | null;
+  keep: boolean;
+  /**
+   * Khoản đang treo trong sổ mà dòng này chốt giá, nếu có.
+   *
+   * `null` = thêm dòng mới. Mặc định là khoản khớp được, vì chủ nhà gõ
+   * "đợt 8 đã thanh toán" là đang nói về đợt 8 đã có trong sổ — thêm dòng thứ
+   * hai mới là cái bất ngờ. Bảng xem trước hiện rõ và đổi lại được.
+   */
+  dienGiaCho: string | null;
+};
 
 export function QuickAddDialog({
   refData,
@@ -47,12 +60,14 @@ export function QuickAddDialog({
 
   function preview() {
     const result = parseQuickAdd(text, guess ? { guessItem: guess } : {});
+    const khoanMo = refData?.khoanMo ?? [];
     setRows(
       result.lines.map((l) => ({
         ...l,
         amountText: l.amount === null ? "" : String(l.amount),
         vendorId: null,
         keep: true,
+        dienGiaCho: timKhoanMo(l, khoanMo)?.khoan.id ?? null,
       })),
     );
   }
@@ -60,6 +75,7 @@ export function QuickAddDialog({
   const kept = rows?.filter((r) => r.keep) ?? [];
   const total = kept.reduce((acc, r) => acc + (r.amount ?? 0n), 0n);
   const noPriceCount = kept.filter((r) => r.amount === null).length;
+  const settleCount = kept.filter((r) => r.dienGiaCho).length;
   const missingItem = kept.filter((r) => !r.itemId).length;
 
   function patch(index: number, next: Partial<Row>) {
@@ -78,6 +94,7 @@ export function QuickAddDialog({
       isEstimate: r.isEstimate,
       vendorId: r.vendorId,
       date: new Date().toISOString().slice(0, 10),
+      dienGiaCho: r.dienGiaCho,
     }));
     void run(
       () => createExpensesBatch(rowsToSave),
@@ -173,6 +190,7 @@ export function QuickAddDialog({
               {rows ? (
                 <p className="mt-0.5 text-xs text-muted">
                   {kept.length} khoản
+                  {settleCount > 0 ? ` · ${settleCount} điền giá cho khoản cũ` : ""}
                   {noPriceCount > 0 ? ` · ${noPriceCount} chưa có giá` : ""}
                   {missingItem > 0 ? ` · ${missingItem} chưa chọn hạng mục` : ""}
                 </p>
@@ -188,7 +206,11 @@ export function QuickAddDialog({
                 onClick={save}
                 disabled={pending || kept.length === 0 || missingItem > 0}
               >
-                {pending ? "Đang lưu…" : `Lưu ${kept.length} khoản`}
+                {pending
+                  ? "Đang lưu…"
+                  : settleCount > 0
+                    ? `Lưu ${kept.length - settleCount} khoản mới + ${settleCount} điền giá`
+                    : `Lưu ${kept.length} khoản`}
               </Button>
             )}
           </div>
@@ -196,6 +218,11 @@ export function QuickAddDialog({
       </div>
     </div>
   );
+}
+
+/** Tên khoản đang treo, để người dùng biết mình sắp điền giá vào đâu. */
+function tenKhoanMo(refData: RefData | null, id: string): string {
+  return refData?.khoanMo.find((k) => k.id === id)?.description ?? "(không còn trong sổ)";
 }
 
 function QuickAddPreview({
@@ -279,6 +306,25 @@ function QuickAddPreview({
                       <option value="UNPAID">Chưa trả</option>
                     </Select>
                   </div>
+
+                  {row.dienGiaCho ? (
+                    <div className="mt-2 rounded-lg border border-accent-soft bg-accent-soft p-2">
+                      <Label htmlFor={`dg-${i}`} className="text-xs">
+                        Dòng này điền giá cho khoản đang treo
+                      </Label>
+                      <Select
+                        id={`dg-${i}`}
+                        value={row.dienGiaCho}
+                        onChange={(e) => onPatch(i, { dienGiaCho: e.target.value || null })}
+                        className="mt-1 h-9"
+                      >
+                        <option value={row.dienGiaCho}>
+                          Điền giá cho: {tenKhoanMo(refData, row.dienGiaCho)}
+                        </option>
+                        <option value="">Không — thêm dòng mới</option>
+                      </Select>
+                    </div>
+                  ) : null}
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {row.amount !== null ? (

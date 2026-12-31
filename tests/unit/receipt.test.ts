@@ -24,6 +24,7 @@ const ref: RefData = {
     { keyword: "sơn", itemId: "i1", hits: 6 },
     { keyword: "đèn", itemId: "i2", hits: 9 },
   ],
+  khoanMo: [],
 };
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);

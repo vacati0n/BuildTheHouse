@@ -28,10 +28,28 @@ export interface KeywordRuleRef {
   hits: number;
 }
 
+/**
+ * Khoản chi đang MỞ: chưa có giá, hoặc là dòng tạm tính.
+ *
+ * Gửi xuống Nhập nhanh để nó nhận ra "thiên phát đợt 8 đã thanh toán
+ * 16.944.818" là giá chốt của dòng đang treo, chứ không phải một đợt hàng
+ * mới. Xem `lib/parse/khop-khoan-mo.ts`.
+ */
+export interface KhoanMoRef {
+  id: string;
+  description: string;
+  itemId: string;
+  vendorId: string | null;
+  vendorName: string | null;
+  amount: number | null;
+  isEstimate: boolean;
+}
+
 export interface RefData {
   items: ItemRef[];
   vendors: VendorRef[];
   rules: KeywordRuleRef[];
+  khoanMo: KhoanMoRef[];
 }
 
 export async function loadRefData(): Promise<RefData> {
@@ -49,6 +67,23 @@ export async function loadRefData(): Promise<RefData> {
       prisma.keywordRule.findMany({ select: { keyword: true, itemId: true, hits: true } }),
     ]);
 
+    // Chỉ những khoản còn treo: chưa có giá, hoặc tạm tính. Danh sách này
+    // luôn ngắn (sổ thật có 2 dòng), nên gửi cả xuống client là rẻ.
+    const khoanMo = await prisma.expense.findMany({
+      where: { deletedAt: null, OR: [{ amount: null }, { isEstimate: true }] },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        description: true,
+        itemId: true,
+        vendorId: true,
+        amount: true,
+        isEstimate: true,
+        vendor: { select: { name: true } },
+      },
+    });
+
     return {
       items: items.map((i) => ({
         id: i.id,
@@ -59,6 +94,15 @@ export async function loadRefData(): Promise<RefData> {
       })),
       vendors,
       rules,
+      khoanMo: khoanMo.map((e) => ({
+        id: e.id,
+        description: e.description,
+        itemId: e.itemId,
+        vendorId: e.vendorId,
+        vendorName: e.vendor?.name ?? null,
+        amount: e.amount === null ? null : Number(e.amount),
+        isEstimate: e.isEstimate,
+      })),
     };
   });
 }

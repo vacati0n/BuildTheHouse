@@ -239,17 +239,63 @@ export async function moveExpenseToItem(id: string, itemId: string): Promise<Act
   });
 }
 
-/** Lưu cả đợt nhập nhanh trong 1 giao dịch. */
+/** Một dòng của đợt nhập nhanh. `dienGiaCho` = id khoản đang mở mà dòng này chốt giá. */
+export type DongNhapNhanh = ExpenseInputShape & { dienGiaCho?: string | null };
+
+/**
+ * Lưu cả đợt nhập nhanh trong 1 giao dịch.
+ *
+ * Mỗi dòng đi một trong hai đường:
+ *
+ *   - **Thêm mới** — đường mặc định.
+ *   - **Điền giá** (`dienGiaCho`) — dòng này là giá chốt của một khoản đang
+ *     treo trong sổ, nên nó SỬA khoản cũ chứ không thêm dòng thứ hai. Đây là
+ *     mục 5.6 "thay thế dòng tạm tính, không cộng thêm", và là lỗi chủ nhà
+ *     gặp ngày 2026-12-31 với "Thiên Phát – đợt 8".
+ *
+ * Cả hai nằm trong CÙNG một `$transaction`: nửa chừng mà hỏng thì không được
+ * để lại một sổ có khoản mới nhưng khoản cũ vẫn treo, hoặc ngược lại.
+ */
 export async function createExpensesBatch(
-  rows: ExpenseInputShape[],
+  rows: DongNhapNhanh[],
 ): Promise<ActionResult<{ count: number; total: string; ids: string[] }>> {
   return ownerAction(async () => {
     if (rows.length === 0) throw new Error("Chưa có dòng nào để lưu");
+    const dienGiaCho = rows.map((r) => r.dienGiaCho ?? null);
     const parsed = rows.map((r) => normalize(ExpenseInput.parse(r)));
+    // Suy ra TRƯỚC giao dịch: `$transaction` nhận một mảng lời gọi đã dựng
+    // sẵn, không chạy `await` nào ở giữa được.
+    const lienKets = await Promise.all(parsed.map((data) => suyRaLienKet(TRA_CUU_THAT, data)));
+
+    // Đọc khoản cũ TRƯỚC khi sửa: nhật ký cần cả "trước" lẫn "sau", và nếu id
+    // không có thật thì phải hỏng ở đây, trước khi sổ bị đụng vào.
+    const truocKhiSua = new Map<string, Awaited<ReturnType<typeof prisma.expense.findUnique>>>();
+    for (const id of dienGiaCho) {
+      if (!id || truocKhiSua.has(id)) continue;
+      const cu = await prisma.expense.findUnique({ where: { id } });
+      if (!cu) throw new Error("Khoản chi cần điền giá không còn trong sổ — mở lại Nhập nhanh nhé.");
+      truocKhiSua.set(id, cu);
+    }
 
     const created = await prisma.$transaction(
-      parsed.map((data) =>
-        prisma.expense.create({
+      parsed.map((data, i) => {
+        const id = dienGiaCho[i];
+        if (id) {
+          // Giữ nguyên diễn giải, hạng mục, nhà cung cấp và mọi liên kết của
+          // khoản cũ: chúng do chủ nhà đặt lúc ghi sổ, còn dòng vừa gõ vội chỉ
+          // mang thêm con số. Chỉ ghi đè đúng những gì con số ấy nói.
+          return prisma.expense.update({
+            where: { id },
+            data: {
+              amount: data.amount,
+              status: data.status,
+              date: data.date ?? truocKhiSua.get(id)!.date,
+              isEstimate: false,
+              ...(data.vendorId ? { vendorId: data.vendorId } : {}),
+            },
+          });
+        }
+        return prisma.expense.create({
           data: {
             itemId: data.itemId,
             vendorId: data.vendorId ?? null,
@@ -260,21 +306,30 @@ export async function createExpensesBatch(
             isDeposit: data.isDeposit,
             isEstimate: data.isEstimate,
             kind: data.kind,
+            milestoneId: lienKets[i]?.milestoneId ?? data.milestoneId ?? null,
+            variationId: lienKets[i]?.variationId ?? data.variationId ?? null,
             planLineId: data.planLineId ?? null,
             note: data.note ?? null,
           },
-        }),
-      ),
+        });
+      }),
     );
 
     let total = 0n;
     for (const [i, row] of created.entries()) {
       total += row.amount ?? 0n;
+      const id = dienGiaCho[i];
+      const truoc = id ? truocKhiSua.get(id) : undefined;
       await writeAudit({
         entity: "Expense",
         entityId: row.id,
-        action: "CREATE",
-        summary: `Nhập nhanh: "${row.description}"`,
+        action: truoc ? "UPDATE" : "CREATE",
+        // Giữ nguyên văn dòng chủ nhà đã gõ: diễn giải cũ được giữ lại, nên
+        // không còn chỗ nào khác lưu lại câu ấy.
+        summary: truoc
+          ? `Nhập nhanh điền giá: "${parsed[i]!.description}"`
+          : `Nhập nhanh: "${row.description}"`,
+        before: truoc ?? undefined,
         after: row,
       });
       const data = parsed[i]!;

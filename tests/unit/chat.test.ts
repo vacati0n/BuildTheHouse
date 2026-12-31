@@ -23,6 +23,7 @@ const ref: RefData = {
     { keyword: "ổ cắm", itemId: "i2", hits: 5 },
     { keyword: "lavabo", itemId: "i3", hits: 4 },
   ],
+  khoanMo: [],
 };
 
 describe("nhận ra câu trò chuyện", () => {

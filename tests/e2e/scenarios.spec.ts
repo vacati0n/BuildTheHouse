@@ -38,6 +38,7 @@ test("1 — dán 9 dòng vào Nhập nhanh, xem trước rồi lưu, Đã chi t�
   page,
 }) => {
   const before = await kpiValue(page, "Đã chi");
+  const debtBefore = await kpiValue(page, "Công nợ");
 
   await page.getByRole("button", { name: /Thêm khoản chi/ }).click();
   const dialog = page.getByRole("dialog", { name: "Nhập nhanh khoản chi" });
@@ -55,12 +56,26 @@ test("1 — dán 9 dòng vào Nhập nhanh, xem trước rồi lưu, Đã chi t�
   // "sơn chống thấm … chưa trả" là công nợ, không tính vào Đã chi.
   await expect(dialog.getByText("13.740.000 ₫").first()).toBeVisible();
 
-  await dialog.getByRole("button", { name: /^Lưu 9 khoản$/ }).click();
+  // Trong sổ đã có "Sơn chống thấm (3) … – TẠM TÍNH" 13.005.000 đ. Dòng vừa
+  // dán là SỐ CHỐT của chính nó, nên app phải đề nghị điền giá chứ không thêm
+  // dòng thứ hai (REQUIREMENTS mục 5.6). Đây là lỗi chủ nhà gặp 2026-12-31
+  // với "Thiên Phát – đợt 8", gặp lại y hệt trên dữ liệu seed.
+  await expect(dialog.getByText(/Điền giá cho: Sơn chống thấm.*TẠM TÍNH/)).toBeVisible();
+  await expect(dialog.getByText(/1 điền giá cho khoản cũ/)).toBeVisible();
+
+  await dialog.getByRole("button", { name: /^Lưu 8 khoản mới \+ 1 điền giá$/ }).click();
   await closeQuickAdd(page);
 
   const after = await waitForKpiChange(page, "Đã chi", before);
   // Chỉ các khoản ĐÃ TRẢ mới vào Đã chi; dòng "chưa trả" vào Công nợ.
   expect(after).toBe(before + (total - 13_740_000n));
+
+  // Và đây là chỗ bắt được lỗi thêm dòng trùng: công nợ chỉ nhúc nhích đúng
+  // phần CHÊNH giữa số chốt và số tạm tính (13.740.000 − 13.005.000). Nếu app
+  // thêm dòng mới thay vì điền giá, nó sẽ cộng nguyên 13.740.000.
+  await expect
+    .poll(async () => (await kpiValue(page, "Công nợ")).toString(), { timeout: 20_000 })
+    .toBe((debtBefore + 735_000n).toString());
 });
 
 // --- 2 ----------------------------------------------------------------------
